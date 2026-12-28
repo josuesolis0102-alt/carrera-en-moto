@@ -31,6 +31,8 @@
   .fila { display: flex; gap: 10px; } .fila > * { flex: 1; min-width: 0; }
   .motos { display: flex; align-items: center; gap: 10px; }
   .motos button { width: 52px; padding: 0; font-size: 26px; flex: none; }
+  .escape button { height: 44px; min-height: 44px; } .escape p { flex: 1; text-align: center; font-size: 18px; line-height: 1.15; } .escape small { display: block; font-size: 14px; color: #ffffffc9; }
+  .pie { display: flex; align-items: center; gap: 12px; } .pie p { flex: 1; } #sonido { min-height: 44px; padding: 6px 14px; font-size: 16px; } #sonido[aria-pressed=false] { text-decoration: line-through; opacity: .7; }
   .motos h1 { flex: 1; text-align: center; }
   dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; align-items: center; font-size: 16px; }
   dd { height: 6px; background: #ffffff24; } dd i { display: block; height: 100%; background: var(--cian); transition: width .25s; }
@@ -39,7 +41,7 @@
   ol { padding: 0; list-style: none; font-size: 18px; } ol li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--linea); }
   li.yo { color: var(--cian); font-weight: 700; }
   @media (orientation: landscape) { .panel { top: 0; right: auto; width: min(400px, 48%); max-height: none; justify-content: center; justify-content: safe center; } }
-  @media (orientation: landscape) and (max-height: 430px) { .panel { gap: 8px; padding-top: 10px; padding-bottom: 10px; } .panel h1 { font-size: 26px; } button, input { min-height: 42px; padding-block: 6px; } }
+  @media (orientation: landscape) and (max-height: 430px) { .panel { gap: 6px; padding-top: 10px; padding-bottom: 10px; } .panel h1 { font-size: 26px; } button, input { min-height: 42px; padding-block: 6px; } }
 
   #hud { position: fixed; inset: 0; z-index: 1; pointer-events: none; font-variant-numeric: tabular-nums; text-shadow: 0 1px 5px #000b; padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
   #arriba { display: flex; justify-content: space-between; align-items: flex-start; font-weight: 700; font-size: 22px; line-height: 1.15; }
@@ -69,9 +71,10 @@
 
 <section class="panel" id="menu" hidden>
   <div class="motos"><button id="antes" aria-label="Moto anterior">‹</button><h1 id="nombreMoto" aria-live="polite"></h1><button id="despues" aria-label="Moto siguiente">›</button></div>
+  <div class="motos escape"><button id="escAntes" aria-label="Escape anterior">‹</button><p aria-live="polite"><small>Escape</small><b id="nombreEscape"></b></p><button id="escDespues" aria-label="Escape siguiente">›</button></div>
   <dl><dt>Velocidad</dt><dd><i id="bVel"></i></dd><dt>Aceleración</dt><dd><i id="bAce"></i></dd><dt>Agilidad</dt><dd><i id="bAgi"></i></dd></dl>
   <div class="fila"><button id="solo" class="fuerte">Jugar solo</button><button id="linea">Jugar en línea</button></div>
-  <p class="nota" id="notaMenu"></p>
+  <div class="pie"><p class="nota" id="notaMenu"></p><button id="sonido" aria-pressed="true">Sonido</button></div>
 </section>
 
 <section class="panel" id="conectar" hidden>

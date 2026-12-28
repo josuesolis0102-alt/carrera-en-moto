@@ -4,7 +4,8 @@ import { lienzo } from './formas.js';
 import { crearMoto } from './motos.js';
 import { crearMundo } from './mundo.js';
 import { entrar, hayOnline, limpiarCodigo, MAX_JUGADORES, nuevoCodigo } from './online.js';
-import { avanzar, choca, crearTrafico, META, MODELOS, MOTOS, nuevoPiloto, V_MIN, V_TRAFICO } from './reglas.js';
+import { sonido } from './sonido.js';
+import { avanzar, BORDE, caer, choca, crearTrafico, ESCAPES, META, MODELOS, motorDe, MOTOS, nuevoPiloto, pasoCaida, V_MIN, V_TRAFICO } from './reglas.js';
 
 const $ = (id) => document.getElementById(id);
 // El navegador puede bloquear el guardado (modo privado); el juego sigue igual.
@@ -49,20 +50,23 @@ function medir(dt) {
 }
 
 // ---------- Estado ----------
-let modo = 'menu'; // menu | cuenta | corriendo | fin
+let modo = 'menu'; // menu | cuenta | corriendo | caida (solo) | fin (en línea)
 let elegida = MOTOS[Number(leer('moto'))] ? Number(leer('moto')) : 0;
+let tubo = ESCAPES[Number(leer('escape'))] ? Number(leer('escape')) : 0, caida = null;
 let yo = nuevoPiloto(), miMoto, trafico, t = 0, cuenta = 0, inicio = 0, record = Number(leer('record')) || 0, ultimoEnvio = 0;
 let sala = null, codigo = '', jugadores = new Map(), conectado = false;
 const rivales = new Map(), finales = new Map(), visibles = new Map();
 
 function ponerMoto() {
   if (miMoto) quitar(miMoto.raiz);
-  miMoto = crearMoto(MOTOS[elegida]);
+  miMoto = crearMoto(MOTOS[elegida], tubo);
   escena.add(miMoto.raiz);
-  const m = MOTOS[elegida], pct = (v, a, b) => 30 + (70 * (v - a)) / (b - a) + '%';
+  const m = MOTOS[elegida];
+  const pct = (k) => { const v = MOTOS.map((x) => x[k]), a = Math.min(...v); return 30 + (70 * (m[k] - a)) / (Math.max(...v) - a) + '%'; };
+  $('nombreEscape').textContent = ESCAPES[tubo];
   $('nombreMoto').textContent = m.nombre;
-  $('bVel').style.width = pct(m.vmax, 56, 74); $('bAce').style.width = pct(m.acel, 7.6, 9.4); $('bAgi').style.width = pct(m.manejo, 6.8, 9.2);
-  guardar('moto', elegida);
+  $('bVel').style.width = pct('vmax'); $('bAce').style.width = pct('acel'); $('bAgi').style.width = pct('manejo');
+  guardar('moto', elegida); guardar('escape', tubo);
 }
 function quitar(raiz) {
   raiz.removeFromParent();
@@ -80,13 +84,52 @@ function limpiarTrafico() {
 }
 
 function irAlMenu() {
+  levantar(); sonido.callar();
   modo = 'menu'; yo = nuevoPiloto(); limpiarTrafico();
   mostrar('menu');
   $('notaMenu').textContent = record ? `Tu récord solo: ${record} m` : 'Esquiva el tráfico y llega lo más lejos que puedas.';
 }
 
-function largar(semilla) {
-  yo = nuevoPiloto(); t = 0; cuenta = 3; modo = 'cuenta';
+// ---------- Caídas ----------
+const MAX_CHISPAS = 140, chispas = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: '#ffb347', size: 0.07, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+const pChispa = new Float32Array(MAX_CHISPAS * 3).fill(-50), vChispa = Array.from({ length: MAX_CHISPAS }, () => ({ s: 0, v: 0, vx: 0, vy: 0, vida: 0 }));
+chispas.geometry.setAttribute('position', new THREE.BufferAttribute(pChispa, 3));
+chispas.frustumCulled = false; chispas.visible = false;
+escena.add(chispas);
+let turno = 0;
+function dibujarChispas(dt) {
+  const m = caida.moto;
+  if (m.piso && m.v > 3) for (let i = 0; i < Math.min(5, m.v / 6); i++) {
+    const k = turno++ % MAX_CHISPAS;
+    vChispa[k] = { s: m.s - Math.random(), v: m.v * (0.3 + Math.random() * 0.5), vx: (Math.random() - 0.5) * 5, vy: 1 + Math.random() * 3, vida: 0.25 + Math.random() * 0.5 };
+    pChispa[k * 3] = m.x + (Math.random() - 0.5); pChispa[k * 3 + 1] = 0.05;
+  }
+  vChispa.forEach((c, k) => {
+    c.vida -= dt; c.vy -= 9.8 * dt; c.s += c.v * dt;
+    pChispa[k * 3] += c.vx * dt;
+    pChispa[k * 3 + 1] = c.vida > 0 ? Math.max(0.03, pChispa[k * 3 + 1] + c.vy * dt) : -50;
+    pChispa[k * 3 + 2] = yo.s - c.s;
+  });
+  chispas.geometry.attributes.position.needsUpdate = true;
+}
+function tumbar() {
+  caida = caer(yo, Math.sign(yo.vx) || (Math.random() < 0.5 ? -1 : 1));
+  chispas.visible = true;
+  soltar(); sonido.golpe(); sonido.callar();
+  navigator.vibrate?.(180);
+}
+function levantar() {
+  if (!caida) return;
+  caida = null; chispas.visible = false; pChispa.fill(-50);
+  for (const c of vChispa) c.vida = 0;
+  miMoto.levantar();
+}
+const reintentar = () => largar(semilla(), true);
+
+function largar(semilla, rodando = false) {
+  levantar();
+  yo = nuevoPiloto(); t = 0; cuenta = rodando ? 0 : 3; modo = 'cuenta'; acelerada = 0;
+  if (rodando) yo.v = 22; // al reintentar no hay cuenta regresiva: sale ya en movimiento
   limpiarTrafico(); finales.clear();
   trafico = crearTrafico(semilla);
   miMoto.inclina.rotation.set(0, 0, 0);
@@ -95,15 +138,15 @@ function largar(semilla) {
     const lugar = (id) => (ids.indexOf(id) - (ids.length - 1) / 2) * 2.4;
     yo.x = lugar(sala.id);
     armarRivales();
-    for (const [id, v] of rivales) Object.assign(v, { s: 0, v: 0, x: lugar(id), xm: lugar(id), sm: 0 });
+    for (const [id, v] of rivales) Object.assign(v, { caido: false, s: 0, v: 0, x: lugar(id), xm: lugar(id), sm: 0 });
     sala.actualizar(misDatos(true));
   }
   mostrar(null);
 }
 
 function terminar() {
-  modo = 'fin';
   if (sala) {
+    modo = 'fin'; sonido.callar();
     const tiempo = (performance.now() - inicio) / 1000;
     finales.set(sala.id, tiempo);
     sala.enviar('fin', { t: tiempo });
@@ -112,17 +155,17 @@ function terminar() {
     mostrar('sala'); pintarSala();
     return;
   }
+  tumbar();
+  modo = 'caida';
   const metros = Math.floor(yo.s), nuevo = metros > record;
+  $('avance').textContent = metros + ' m';
   if (nuevo) guardar('record', (record = metros));
-  miMoto.inclina.rotation.z = yo.vx > 0 ? -1.25 : 1.25;
-  $('tituloFin').textContent = nuevo ? '¡Nuevo récord!' : '¡Chocaste!';
+  $('tituloFin').textContent = nuevo ? '¡Nuevo récord!' : '¡Te caíste!';
   $('textoFin').textContent = `Recorriste ${metros} m. Tu récord es ${record} m.`;
-  mostrar('fin');
-  $('otra').focus();
 }
 
 // ---------- En línea ----------
-const misDatos = (corriendo) => ({ nombre: $('nombre').value.trim() || 'Piloto', moto: elegida, corriendo });
+const misDatos = (corriendo) => ({ nombre: $('nombre').value.trim() || 'Piloto', moto: elegida, escape: tubo, corriendo });
 
 function etiqueta(texto) {
   const c = lienzo(256, 64, (g) => {
@@ -136,13 +179,13 @@ function etiqueta(texto) {
   return s;
 }
 function armarRivales() {
-  for (const [id, v] of rivales) if (!jugadores.has(id) || v.moto !== jugadores.get(id).moto) { quitar(v.modelo.raiz); rivales.delete(id); }
+  for (const [id, v] of rivales) if (!jugadores.has(id) || v.moto !== jugadores.get(id).moto || v.escape !== jugadores.get(id).escape) { quitar(v.modelo.raiz); rivales.delete(id); }
   for (const [id, j] of jugadores) if (id !== sala?.id && !rivales.has(id)) {
-    const modelo = crearMoto(MOTOS[j.moto]);
+    const modelo = crearMoto(MOTOS[j.moto], j.escape);
     modelo.raiz.add(etiqueta(j.nombre));
     modelo.raiz.visible = false;
     escena.add(modelo.raiz);
-    rivales.set(id, { modelo, moto: j.moto, s: 0, x: 0, v: 0, sm: 0, xm: 0 });
+    rivales.set(id, { modelo, moto: j.moto, escape: j.escape, s: 0, x: 0, v: 0, sm: 0, xm: 0 });
   }
 }
 
@@ -162,7 +205,7 @@ function conectar(cod) {
       jugadores = lista;
       armarRivales(); pintarSala();
     },
-    estado(id, e) { const v = rivales.get(id); if (v) { v.sm = e.s; v.xm = e.x; v.v = e.v; } },
+    estado(id, e) { const v = rivales.get(id); if (v) { v.sm = e.s; v.xm = e.x; v.v = e.v; v.caido = e.caido; } },
     salida(semilla) { if (conectado && (modo === 'menu' || modo === 'fin')) largar(semilla); },
     fin(id, tiempo) { if (jugadores.has(id)) { finales.set(id, tiempo); pintarSala(); } },
     conexion(c) { if (c === 'cortada') { conectado = false; pintarSala(); } },
@@ -197,11 +240,13 @@ function pintarSala() {
 const toques = new Map(), teclas = new Set();
 const soltar = () => { toques.clear(); teclas.clear(); $('freno').classList.remove('on'); };
 $('lienzo').addEventListener('pointerdown', (e) => toques.set(e.pointerId, e.clientX < innerWidth / 2 ? -1 : 1));
+$('lienzo').addEventListener('pointerdown', () => { if (modo === 'caida' && caida.edad > 0.9) reintentar(); });
 $('lienzo').addEventListener('pointermove', (e) => { if (toques.has(e.pointerId)) toques.set(e.pointerId, e.clientX < innerWidth / 2 ? -1 : 1); });
 $('freno').addEventListener('pointerdown', (e) => { toques.set(e.pointerId, 'freno'); $('freno').classList.add('on'); });
 for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, (e) => { if (toques.get(e.pointerId) === 'freno') $('freno').classList.remove('on'); toques.delete(e.pointerId); });
 addEventListener('keydown', (e) => {
   if (modo === 'menu' && !$('menu').hidden && !e.repeat) { if (e.key === 'ArrowLeft') cambiar(-1); if (e.key === 'ArrowRight') cambiar(1); }
+  if (modo === 'caida' && !e.repeat && caida.edad > 0.5 && (e.key.toLowerCase() === 'r' || ($('fin').hidden && (e.key === ' ' || e.key === 'Enter')))) { e.preventDefault(); reintentar(); return; }
   teclas.add(e.key.toLowerCase());
 });
 addEventListener('keyup', (e) => teclas.delete(e.key.toLowerCase()));
@@ -216,10 +261,18 @@ function mando() {
 }
 
 const cambiar = (n) => { elegida = (elegida + n + MOTOS.length) % MOTOS.length; ponerMoto(); };
+const cambiarEscape = (n) => { tubo = (tubo + n + ESCAPES.length) % ESCAPES.length; ponerMoto(); acelerada = 1.1; };
+let acelerada = 0; // en el menú, un acelerón para oír el escape
 const semilla = () => Math.floor(Math.random() * 2 ** 31);
 $('antes').onclick = () => cambiar(-1);
 $('despues').onclick = () => cambiar(1);
-$('solo').onclick = $('otra').onclick = () => largar(semilla());
+$('escAntes').onclick = () => cambiarEscape(-1);
+$('escDespues').onclick = () => cambiarEscape(1);
+$('solo').onclick = () => largar(semilla());
+$('otra').onclick = reintentar;
+const ponerSonido = (si) => { sonido.poner(si); $('sonido').setAttribute('aria-pressed', si); guardar('sonido', si ? 1 : 0); };
+$('sonido').onclick = () => ponerSonido($('sonido').getAttribute('aria-pressed') !== 'true');
+for (const ev of ['pointerup', 'keydown']) addEventListener(ev, () => sonido.activar());
 $('alMenu').onclick = irAlMenu;
 $('salir').onclick = () => (sala ? dejarSala() : irAlMenu());
 $('linea').onclick = () => { $('notaConectar').textContent = ''; mostrar('conectar'); };
@@ -248,45 +301,61 @@ function simular(dt) {
     if (cuenta <= 0) { modo = 'corriendo'; inicio = performance.now(); }
     return;
   }
+  if (modo === 'caida') {
+    const f = Math.max(0, 1 - caida.edad / 2); // los demás carros frenan al ver la caída
+    for (let i = 0; i < 6; i++) { t += (f * dt) / 6; pasoCaida(caida, trafico(yo.s, t), t, V_TRAFICO * f, dt / 6); }
+    yo.s = caida.piloto.s; yo.x = caida.piloto.x; yo.v = caida.piloto.v;
+    if (caida.edad > 2.4 && $('fin').hidden) { mostrar('fin'); $('otra').focus(); }
+    return;
+  }
   if (modo === 'fin' && sala) { yo.v *= Math.exp(-0.6 * dt); yo.s += yo.v * dt; yo.vx = 0; }
   if (modo !== 'corriendo') return;
   const m = mando(), pasos = Math.ceil(dt * 90);
   for (let i = 0; i < pasos && modo === 'corriendo'; i++) {
     const h = dt / pasos;
     t += h;
+    if (caida) { // en línea: te levantas donde quedaste y sigues
+      pasoCaida(caida, trafico(yo.s, t), t, V_TRAFICO, h);
+      yo.s = caida.piloto.s; yo.x = caida.piloto.x; yo.v = caida.piloto.v;
+      if (caida.edad > 1.7) { levantar(); Object.assign(yo, { v: V_MIN, vx: 0, inmune: 2, x: Math.max(-BORDE, Math.min(BORDE, yo.x)) }); }
+      continue;
+    }
     avanzar(yo, moto, m.dir, m.freno, h);
     if (sala && yo.s >= META) terminar();
     else if (choca(yo, trafico(yo.s, t), t)) {
-      if (sala) { yo.v = Math.min(yo.v, V_MIN); yo.inmune = 2.5; } else terminar();
+      if (sala) tumbar(); else terminar();
     }
   }
 }
 
 function dibujarTrafico() {
-  if (modo !== 'cuenta' && modo !== 'corriendo') return;
+  if (modo !== 'cuenta' && modo !== 'corriendo' && modo !== 'caida') return;
   const lista = trafico(yo.s, t), siguen = new Set();
   for (const c of lista) {
     const id = c.fila * 3 + c.carril;
     siguen.add(id);
     let g = visibles.get(id);
     if (!g) { g = pedirCarro(c); escena.add(g); visibles.set(id, g); }
-    g.position.set(c.x, 0, yo.s - c.s0 - V_TRAFICO * t);
+    const z = yo.s - c.s0 - V_TRAFICO * t, m = MODELOS[c.modelo];
+    g.position.set(c.x, 0, z);
+    // En la caída se esconde el carro que tape al piloto o deje la cámara adentro
+    g.visible = !(caida && z - m.largo / 2 < camara.position.z + 1 && z + m.largo / 2 > 1.2 && Math.abs(c.x - camara.position.x) < m.ancho / 2 + 1);
   }
   for (const [id, g] of visibles) if (!siguen.has(id)) { devolverCarro(g); visibles.delete(id); }
 }
 
 function dibujarHud(ahora) {
-  const kmh = yo.v * 3.6, tope = MOTOS[elegida].vmax * 3.6, f = Math.min(0.999, kmh / tope) ** 0.75 * 6, marcha = Math.floor(f);
-  $('kmh').textContent = Math.round(kmh);
-  $('marcha').textContent = marcha + 1;
-  $('rpm').firstElementChild.style.transform = `scaleX(${0.35 + 0.65 * (f - marcha)})`;
+  const { marcha, rpm } = motorDe(yo.v, MOTOS[elegida]);
+  $('kmh').textContent = Math.round(yo.v * 3.6);
+  $('marcha').textContent = marcha;
+  $('rpm').firstElementChild.style.transform = `scaleX(${rpm})`;
   $('aviso').className = modo === 'cuenta' ? 'cuenta' : '';
-  $('aviso').textContent = modo === 'cuenta' ? Math.max(1, Math.ceil(cuenta)) : sala && !conectado ? 'Se cortó la conexión' : yo.inmune ? '¡Chocaste!' : '';
-  if (!sala) { $('avance').textContent = Math.floor(yo.s) + ' m'; $('detalle').textContent = `Récord ${record} m`; $('puestos').replaceChildren(); return; }
+  $('aviso').textContent = modo === 'cuenta' ? Math.max(1, Math.ceil(cuenta)) : sala && !conectado ? 'Se cortó la conexión' : caida ? (!sala && caida.edad > 0.9 ? 'Toca para reintentar' : '¡Te caíste!') : '';
+  if (!sala) { if (!caida) $('avance').textContent = Math.floor(yo.s) + ' m'; $('detalle').textContent = `Récord ${record} m`; $('puestos').replaceChildren(); return; }
   $('avance').textContent = `Faltan ${Math.max(0, Math.ceil(META - yo.s))} m`;
   $('detalle').textContent = '';
   pintarLista($('puestos'), puestos().map((p, i) => [`${i + 1}. ${p.nombre}`, '', p.id === sala.id]));
-  if (modo === 'corriendo' && ahora - ultimoEnvio > 200) { ultimoEnvio = ahora; sala.enviar('e', { s: +yo.s.toFixed(1), x: +yo.x.toFixed(2), v: +yo.v.toFixed(1) }); }
+  if (modo === 'corriendo' && ahora - ultimoEnvio > 200) { ultimoEnvio = ahora; sala.enviar('e', { s: +yo.s.toFixed(1), x: +yo.x.toFixed(2), v: +yo.v.toFixed(1), c: caida ? 1 : 0 }); }
 }
 
 const mira = new THREE.Vector3();
@@ -298,6 +367,13 @@ function moverCamara(ahora, dt) {
     camara.fov = 42;
     camara.setViewOffset(w, h, vertical ? 0 : -w * 0.2, vertical ? h * 0.27 : 0, w, h);
     mira.set(0, 0.8, 0);
+  } else if (caida) {
+    // La cámara se abre y sigue al piloto
+    const f = Math.min(1, 4 * dt);
+    camara.clearViewOffset();
+    camara.position.lerp(new THREE.Vector3(yo.x * 0.6 + caida.lado * 1.6, 2.5, 6.2), f);
+    camara.fov += ((vertical ? 66 : 54) - camara.fov) * f;
+    mira.lerp(new THREE.Vector3(yo.x, Math.max(0.5, caida.piloto.y * 0.7), -1), f);
   } else {
     const rapidez = yo.v / 74, tiembla = modo === 'corriendo' ? rapidez ** 3 * 0.012 : 0;
     camara.position.set(yo.x * 0.88 + (Math.random() - 0.5) * tiembla, 1.85 - rapidez * 0.25 + (Math.random() - 0.5) * tiembla, 3.9 + rapidez * 0.5);
@@ -310,6 +386,13 @@ function moverCamara(ahora, dt) {
   camara.updateProjectionMatrix();
 }
 
+function sonar(dt) {
+  const m = MOTOS[elegida], explosiones = m.cilindros / 2;
+  if (modo === 'corriendo' && !caida) { const { freno } = mando(); sonido.motor(motorDe(yo.v, m).rpm, explosiones, tubo, freno, yo.v); }
+  else if (modo === 'cuenta') sonido.motor(0.1 + 0.25 * Math.abs(Math.sin(cuenta * 4)), explosiones, tubo, false, 0);
+  else if (acelerada > 0) { acelerada -= dt; if (acelerada > 0) sonido.motor(Math.sin(Math.min(1, acelerada) * Math.PI) * 0.75, explosiones, tubo, false, 0); else sonido.callar(); }
+}
+
 let antes = performance.now();
 function cuadro(ahora) {
   const real = Math.max(0, (ahora - antes) / 1000), dt = Math.min(0.1, real), sAntes = yo.s;
@@ -317,8 +400,8 @@ function cuadro(ahora) {
   medir(real);
   simular(dt);
   dibujarTrafico();
-  if (modo !== 'fin' || sala) miMoto.mover(dt, yo.v, yo.vx);
-  miMoto.raiz.position.x = yo.x;
+  if (caida) { miMoto.dibujarCaida(caida, yo.s, dt); dibujarChispas(dt); } else { miMoto.mover(dt, yo.v, yo.vx); miMoto.raiz.position.x = yo.x; }
+  sonar(dt);
   miMoto.raiz.visible = !yo.inmune || Math.floor(ahora / 120) % 2 === 0;
   for (const [id, v] of rivales) {
     // Entre mensaje y mensaje se adivina por dónde va, y se corrige suavemente
@@ -327,11 +410,11 @@ function cuadro(ahora) {
     v.sm += v.v * dt; v.s += v.v * dt; v.s += (v.sm - v.s) * f; v.x += (v.xm - v.x) * f;
     v.modelo.raiz.visible = modo !== 'menu' && Math.abs(v.s - yo.s) < 480;
     v.modelo.raiz.position.set(v.x, 0, yo.s - v.s);
-    v.modelo.mover(dt, v.v, dt ? (v.x - x0) / dt : 0);
+    v.modelo.mover(dt, v.v, dt ? (v.x - x0) / dt : 0, v.caido);
   }
   mundo.actualizar(yo.s, Math.max(0, yo.s - sAntes), !!sala);
   moverCamara(ahora, dt);
-  if (modo === 'cuenta' || modo === 'corriendo') dibujarHud(ahora);
+  if (!$('hud').hidden) dibujarHud(ahora);
   renderer.render(escena, camara);
   requestAnimationFrame(cuadro);
 }
@@ -342,6 +425,7 @@ setTimeout(() => {
   ajustar();
   ponerMoto();
   $('nombre').value = leer('nombre') ?? '';
+  ponerSonido(leer('sonido') !== '0');
   if (!hayOnline) { $('linea').disabled = true; $('linea').textContent = 'En línea no disponible'; }
   // Se dibujan todos los carros una vez para que la carrera no dé tirones al aparecer cada uno
   const todos = MODELOS.flatMap((_, modelo) => [0, 1, 2, 3, 4].map((color) => pedirCarro({ modelo, color })));
@@ -357,4 +441,4 @@ setTimeout(() => {
 }, 30);
 
 // Para pruebas desde la consola
-globalThis.juego = { info: () => ({ modo, t, ...yo, fps: cuadros / lento, nitidez, sombras: sol.castShadow, dibujos: renderer.info.render.calls, triangulos: renderer.info.render.triangles, carros: modo === 'corriendo' ? trafico(yo.s, t) : [], finales: [...finales], rivales: [...rivales].map(([id, v]) => [id, v.s, v.x]) }) };
+globalThis.juego = { info: () => ({ modo, t, ...yo, caida, fps: cuadros / lento, nitidez, sombras: sol.castShadow, dibujos: renderer.info.render.calls, triangulos: renderer.info.render.triangles, carros: modo === 'corriendo' ? trafico(yo.s, t) : [], finales: [...finales], rivales: [...rivales].map(([id, v]) => [id, v.s, v.x]) }) };

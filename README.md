@@ -2,7 +2,7 @@
 
 Juégalo aquí: https://josuesolis0102-alt.github.io/carrera-en-moto/
 
-Juego de motos en 3D para el navegador: celular, tablet o computadora. Cuatro motos (Yamaha MT-09, Yamaha R1, Kawasaki Z900 y Honda Africa Twin), modo solo y carreras en línea de hasta 4 personas.
+Juego de motos en 3D para el navegador: celular, tablet o computadora. Cinco motos (Yamaha MT-09, Yamaha R1, BMW S1000RR, Kawasaki Z900 y Honda Africa Twin), tres escapes con su propio sonido, modo solo y carreras en línea de hasta 4 personas.
 
 ## Jugar en esta computadora
 
@@ -38,6 +38,7 @@ Cada cambio en `main` se publica solo en GitHub Pages (`.github/workflows/public
 | `src/reglas.js` | Reglas, motos y tráfico, sin gráficos. Pruebas: `npm test` |
 | `src/motos.js`, `src/carros.js`, `src/formas.js` | Modelos 3D |
 | `src/mundo.js` | Cielo, carretera y paisaje |
+| `src/sonido.js` | Motor, escapes y golpes |
 | `src/online.js` | Salas en vivo |
 | `src/juego.js`, `src/index.html` | Controles, cámara y pantallas |
 | `public/` | Ícono y modo sin internet |

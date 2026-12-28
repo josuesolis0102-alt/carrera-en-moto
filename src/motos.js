@@ -1,7 +1,7 @@
 // Motos y piloto. La moto mira hacia -z; el eje delantero queda en z = -0.72 y el trasero en 0.71.
 import * as THREE from 'three';
 import { Armador, bola, caja, cilindro, cuerpo, lienzo, luz, mat, palo, pintura, sombraPiso, tubo } from './formas.js';
-import { CADERA, crearPiloto } from './piloto.js';
+import { CADERA, crearPiloto, DE_PIE } from './piloto.js';
 
 const goma = mat('#0c0c0d', 0.88), negro = mat('#141517', 0.55, 0.3), mate = mat('#1b1c1e', 0.8);
 const aluminio = mat('#9aa0a5', 0.32, 0.95), motor = mat('#2a2c2f', 0.42, 0.85), acero = mat('#c9ccd0', 0.18, 1);
@@ -42,11 +42,12 @@ export function ponerTablero(kmh, marcha, rpm) {
   matPantalla.map.needsUpdate = true;
 }
 
-function rueda(aro, trasera, aventura) {
+function rueda(aro, trasera, aventura, linea) {
   const a = new Armador(), ancho = trasera ? 0.076 : 0.054, r = aventura && !trasera ? 0.34 : R;
   const llanta = new THREE.TorusGeometry(r - ancho * 0.85, ancho * 0.85, 18, 56).scale(1, 1, 1.12);
   a.poner(goma, llanta, [0, 0, 0], [0, Math.PI / 2, 0]);
   for (const x of [-1, 1]) a.poner(aro, new THREE.TorusGeometry(r - ancho * 1.75, 0.011, 8, 48), [x * ancho * 0.62, 0, 0], [0, Math.PI / 2, 0]);
+  if (linea) for (const x of [-1, 1]) a.poner(linea, new THREE.TorusGeometry(r - ancho * 1.62, 0.0055, 8, 56), [x * ancho * 0.76, 0, 0], [0, Math.PI / 2, 0]);
   a.poner(aro, new THREE.CylinderGeometry(r - ancho * 1.7, r - ancho * 1.7, ancho * 1.3, 40, 1, true), [0, 0, 0], [0, 0, Math.PI / 2]);
   const radios = aventura ? 18 : 10, largo = r - ancho * 1.7;
   for (let i = 0; i < radios; i++) {
@@ -209,10 +210,10 @@ function chasis(m, col, det, tipo) {
 }
 
 export function crearMoto(m, tipo, ropa) {
-  const col = pintura(m.pintura), det = pintura(m.acento), aro = mat(m.aro, 0.35, 0.4);
+  const col = pintura(m.pintura), det = pintura(m.acento), aro = mat(m.aro, 0.35, 0.4), linea = m.linea && luz(m.linea, 0.25);
   // inclina gira sobre las llantas; cabeceo gira sobre el eje trasero (caballito al acelerar, hundida al frenar)
   const raiz = new THREE.Group(), inclina = new THREE.Group(), cabeceo = new THREE.Group(), todo = new THREE.Group();
-  const adelante = rueda(aro, false, m.estilo === 'aventura'), atras = rueda(aro, true, m.estilo === 'aventura');
+  const adelante = rueda(aro, false, m.estilo === 'aventura', linea), atras = rueda(aro, true, m.estilo === 'aventura', linea);
   const piloto = crearPiloto(ropa, m.estilo), { raiz: grupo } = piloto;
   adelante.position.set(0, R, -0.72); atras.position.set(0, R, 0.71);
   cabeceo.position.z = 0.71; todo.position.z = -0.71;
@@ -222,7 +223,7 @@ export function crearMoto(m, tipo, ropa) {
   let vAntes = 0, acel = 0;
   return {
     raiz, inclina, piloto,
-    mover(dt, v, vx, { caido = false, freno = false, quieto = false, mirar = 0 } = {}) {
+    mover(dt, v, vx, { caido = false, freno = false, quieto = false, mirar = 0, dePie = false } = {}) {
       adelante.rotation.x -= (v * dt) / R; atras.rotation.x -= (v * dt) / R;
       if (dt) acel += (Math.max(-20, Math.min(12, (v - vAntes) / dt)) - acel) * Math.min(1, 8 * dt);
       vAntes = v;
@@ -230,7 +231,7 @@ export function crearMoto(m, tipo, ropa) {
       cabeceo.rotation.x += (levanta + acel * 0.0012 + (quieto ? 0 : Math.sin(performance.now() / 47) * 0.0008) - cabeceo.rotation.x) * Math.min(1, 6 * dt);
       inclina.rotation.z += ((caido ? 1.4 : quieto ? 0.045 : -vx * 0.082) - inclina.rotation.z) * Math.min(1, 9 * dt);
       raiz.rotation.y = -vx * 0.012;
-      piloto.animar(dt, { v, vx, freno, quieto, mirar });
+      piloto.animar(dt, { v, vx, freno, quieto, mirar, dePie });
     },
     dibujarCaida(c, s, dt) {
       const { moto, piloto: p } = c;
@@ -243,6 +244,11 @@ export function crearMoto(m, tipo, ropa) {
       grupo.position.set(p.x, p.y, s - p.s);
       grupo.rotation.set(p.rx, 0, p.rz);
       piloto.animar(dt, { v: p.v, caida: c });
+    },
+    // En el garaje el piloto espera parado junto a la moto
+    bajar(x, z, giro) {
+      if (grupo.parent === todo) raiz.parent.add(grupo);
+      grupo.position.set(x, DE_PIE, z); grupo.rotation.set(0, giro, 0);
     },
     levantar() {
       todo.add(grupo);

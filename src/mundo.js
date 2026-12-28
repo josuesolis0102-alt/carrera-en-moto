@@ -17,7 +17,7 @@ THREE.Material.prototype.onBeforeCompile = function (shader) {
     #include <logdepthbuf_vertex>`);
 };
 
-const P = 240, LEJOS = 700, DETRAS = 420; // el paisaje se repite cada 240 m
+const P = 240, LEJOS = 700, DETRAS = 420, CONTRA = -21.4, MEDIO = CONTRA / 2; // CONTRA: centro de la otra calzada; el paisaje se repite cada 240 m
 const r = azar(11);
 
 function textura(canvas, u, v, color = true) {
@@ -36,11 +36,11 @@ function grano(c, w, h, n, tonos, max) {
 }
 
 function asfalto() {
-  const W = 1024, H = 1024, px = W / 14; // 14 m de ancho, 12 m de largo
+  const W = 1536, H = 1024, px = W / 21; // 21 m de ancho, 12 m de largo
   const base = lienzo(W, H, (c) => {
     c.fillStyle = '#4a4b4d'; c.fillRect(0, 0, W, H);
-    for (const x of [-3.5, 0, 3.5]) for (const l of [-0.75, 0.75]) { // huellas de llantas
-      const cx = (7 + x + l) * px, g = c.createLinearGradient(cx - 34, 0, cx + 34, 0);
+    for (const x of [-7, -3.5, 0, 3.5, 7]) for (const l of [-0.75, 0.75]) { // huellas de llantas
+      const cx = (10.5 + x + l) * px, g = c.createLinearGradient(cx - 34, 0, cx + 34, 0);
       g.addColorStop(0, 'rgba(20,20,22,0)'); g.addColorStop(0.5, 'rgba(20,20,22,.34)'); g.addColorStop(1, 'rgba(20,20,22,0)');
       c.fillStyle = g; c.fillRect(cx - 34, 0, 68, H);
     }
@@ -53,9 +53,9 @@ function asfalto() {
       c.stroke();
     }
     c.fillStyle = '#d9d9d2';
-    for (const x of [-1.75, 1.75]) c.fillRect((7 + x) * px - 5, 0, 10, H / 3);
-    c.fillRect((7 + 5.45) * px - 5, 0, 11, H);
-    c.fillStyle = '#d6a21c'; c.fillRect((7 - 5.45) * px - 5, 0, 11, H);
+    for (const x of [-5.25, -1.75, 1.75, 5.25]) c.fillRect((10.5 + x) * px - 5, 0, 10, H / 3);
+    c.fillRect((10.5 + 8.95) * px - 5, 0, 11, H);
+    c.fillStyle = '#d6a21c'; c.fillRect((10.5 - 8.95) * px - 5, 0, 11, H);
     grano(c, W, H, 9000, ['rgba(60,60,62,.5)'], 2.5); // pintura gastada
   });
   const relieve = lienzo(512, 512, (c) => { c.fillStyle = '#808080'; c.fillRect(0, 0, 512, 512); grano(c, 512, 512, 60000, ['#5a5a5a', '#a8a8a8', '#707070', '#959595'], 1.6); });
@@ -63,18 +63,18 @@ function asfalto() {
 }
 
 const alto = (x, z) => {
-  const a = (z / P) * Math.PI * 2, d = Math.max(0, Math.abs(x) - 12), l = Math.sign(x);
+  const a = (z / P) * Math.PI * 2, d = Math.max(0, Math.abs(x) - (x < 0 ? 36 : 15.5)), l = Math.sign(x);
   return Math.min(1, d / 45) * (7 + 4 * Math.sin(a * 2 + l) + 3 * Math.sin(a * 5 + x * 0.05) + d * 0.13 + 2.2 * Math.sin(x * 0.13 + a * 3)) - 0.12;
 };
 
 function terreno(l) {
-  const nx = 24, nz = 190, largo = P * 5, g = new THREE.PlaneGeometry(1, largo, nx, nz).rotateX(-Math.PI / 2);
+  const nx = 24, nz = 38, largo = P, g = new THREE.PlaneGeometry(1, largo, nx, nz).rotateX(-Math.PI / 2);
   const p = g.attributes.position, col = [], c = new THREE.Color(), seco = new THREE.Color('#b9a565'), verde = new THREE.Color('#6d8a3c');
   for (let i = 0; i < p.count; i++) {
-    const u = p.getX(i) * l + 0.5, x = l * (6.9 + u ** 1.8 * 200), z = p.getZ(i) - P / 2;
+    const u = p.getX(i) * l + 0.5, x = l * ((l < 0 ? 31.8 : 10.4) + u ** 1.8 * 200), z = p.getZ(i) - P / 2;
     p.setXYZ(i, x, alto(x, z), z);
     const n = 0.5 + 0.28 * Math.sin((z / P) * Math.PI * 6 + x * 0.09) + 0.22 * Math.sin((z / P) * Math.PI * 14 - x * 0.21);
-    c.copy(verde).lerp(seco, Math.min(1, Math.max(0, n + (Math.abs(x) < 9 ? 0.35 : 0))));
+    c.copy(verde).lerp(seco, Math.min(1, Math.max(0, n + (u < 0.12 ? 0.35 : 0))));
     col.push(c.r, c.g, c.b);
     g.attributes.uv.setXY(i, x / 9, z / 10);
   }
@@ -157,7 +157,7 @@ function montanas() {
     const m = new THREE.BufferGeometry();
     m.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); m.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     m.setIndex(idx); m.computeVertexNormals();
-    g.add(new THREE.Mesh(m, new THREE.MeshLambertMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide })));
+    g.add(new THREE.Mesh(m, new THREE.MeshLambertMaterial({ color: '#8b7f9c', vertexColors: true, fog: false, side: THREE.DoubleSide })));
   };
   cordillera(1500, 330, '#8ba0ae', '#a3b2bd', 2);
   cordillera(1050, 170, '#6f8578', '#8b9b90', 5);
@@ -173,31 +173,48 @@ function montanas() {
   }
   cono.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   cono.computeVertexNormals();
-  const volcan = new THREE.Mesh(cono, new THREE.MeshLambertMaterial({ vertexColors: true, fog: false }));
+  const volcan = new THREE.Mesh(cono, new THREE.MeshLambertMaterial({ color: '#b79fae', vertexColors: true, fog: false }));
   volcan.position.set(620, 205, -1750);
   g.add(volcan);
   return g;
 }
 
+// Orden del recorrido (casi 10 km antes de repetirse); cada número es una ficha de 240 m
+// 0 campo, 1 bosque, 2 ciudad, 3 páramo, 4 puente colgante, 5 túnel, 6 costa, 7 puerto
+const RUTA = [[2, 5], [4, 4], [1, 3], [5, 3], [2, 5], [6, 5], [7, 4], [4, 3], [5, 2], [0, 4], [3, 3]].flatMap(([z, n]) => Array(n).fill(z));
+const zonaDe = (n) => RUTA[Math.max(0, n) % RUTA.length], conMar = (z) => z === 4 || z === 6 || z === 7;
+
+const palmera = () => planta(7.5, 10, 3, (c) => {
+  c.strokeStyle = '#6f5b45'; c.lineWidth = 15; c.lineCap = 'round'; c.beginPath(); c.moveTo(250, 512); c.quadraticCurveTo(238, 300, 256, 120); c.stroke();
+  for (let i = 0; i < 17; i++) {
+    const a = (i / 17) * Math.PI * 2, l = 150 + r() * 70, x2 = 256 + Math.cos(a) * l, y2 = 120 + Math.sin(a) * l * 0.45 + 60;
+    for (let k = 0; k <= 34; k++) {
+      const q = k / 34, x = 256 + (x2 - 256) * q, y = 120 + (y2 - 120) * q * q - Math.sin(q * 3.1) * 42;
+      c.strokeStyle = tono(96, 40, 16 + r() * 10); c.lineWidth = 3;
+      for (const h of [-1, 1]) { c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * 14 + h * 5, y + 34 * (1 - q * 0.5)); c.stroke(); }
+    }
+  }
+});
+
 export function crearMundo(renderer) {
   const escena = new THREE.Scene();
-  escena.fog = new THREE.Fog('#b4c6d3', 130, 640);
-  const dirSol = new THREE.Vector3(-0.62, 0.52, 0.6).normalize();
+  escena.fog = new THREE.Fog('#a58d90', 110, 640);
+  const dirSol = new THREE.Vector3(-0.62, 0.62, 0.6).normalize(), ocaso = new THREE.Vector3(0.3, 0.045, -1).normalize(); // la luz llega de atrás; el sol se pone al frente
   const cielo = new Sky();
   cielo.scale.setScalar(6000);
   const u = cielo.material.uniforms;
-  u.sunPosition.value.copy(dirSol); u.rayleigh.value = 1.1; u.mieCoefficient.value = 0.004; u.cloudCoverage.value = 0.45; u.cloudDensity.value = 0.5;
+  u.sunPosition.value.copy(ocaso); u.rayleigh.value = 2; u.mieCoefficient.value = 0.014; u.cloudCoverage.value = 0.42; u.cloudDensity.value = 0.5;
   u.showSunDisc.value = 0;
   const pmrem = new THREE.PMREMGenerator(renderer), aparte = new THREE.Scene();
   const piso = new THREE.Mesh(new THREE.CircleGeometry(900, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#5d6052' }));
   piso.position.y = -6;
   aparte.add(cielo, piso);
   escena.environment = pmrem.fromScene(aparte, 0, 0.1, 8000).texture;
-  escena.environmentIntensity = 0.75;
+  escena.environmentIntensity = 1.5;
   u.showSunDisc.value = 1;
   escena.add(cielo);
 
-  const sol = new THREE.DirectionalLight('#fff0d6', 3.6);
+  const sol = new THREE.DirectionalLight('#ffd9c0', 2.6);
   sol.position.copy(dirSol).multiplyScalar(80).add(new THREE.Vector3(0, 0, -18));
   sol.target.position.set(0, 0, -18);
   sol.castShadow = true;
@@ -206,29 +223,29 @@ export function crearMundo(renderer) {
   escena.add(sol, sol.target);
 
   const tex = asfalto();
-  const via = new THREE.Mesh(new THREE.PlaneGeometry(14, LEJOS + DETRAS, 1, 280).rotateX(-Math.PI / 2), mat('#ffffff', 0.86, 0, { ...tex, bumpScale: 1.4 }));
+  const via = new THREE.Mesh(new THREE.PlaneGeometry(21, LEJOS + DETRAS, 1, 280).rotateX(-Math.PI / 2), mat('#ffffff', 0.86, 0, { ...tex, bumpScale: 1.4 }));
   via.position.z = DETRAS - (LEJOS + DETRAS) / 2;
   tex.map.repeat.y = (LEJOS + DETRAS) / 12;
-  tex.bumpMap.repeat.set(7, (LEJOS + DETRAS) / 2);
+  tex.bumpMap.repeat.set(10, (LEJOS + DETRAS) / 2);
   via.receiveShadow = true;
   escena.add(via);
+  const contraria = new THREE.Mesh(via.geometry.clone(), via.material), uvc = contraria.geometry.attributes.uv;
+  for (let i = 0; i < uvc.count; i++) uvc.setX(i, 1 - uvc.getX(i));
+  contraria.position.set(CONTRA, 0, via.position.z); contraria.receiveShadow = true;
+  escena.add(contraria);
 
-  const pasa = new THREE.Group(); // lo que avanza con la carretera
-  escena.add(pasa);
   const pasto = textura(lienzo(512, 512, (c) => {
     c.fillStyle = '#c9c9bd'; c.fillRect(0, 0, 512, 512);
     grano(c, 512, 512, 26000, ['rgba(60,70,35,.3)', 'rgba(255,250,215,.26)', 'rgba(90,75,45,.25)', 'rgba(40,55,25,.3)'], 4);
   }), 1, 1);
-  for (const l of [-1, 1]) {
-    const m = new THREE.Mesh(terreno(l), mat('#ffffff', 1, 0, { map: pasto, vertexColors: true, side: THREE.DoubleSide }));
-    m.receiveShadow = true;
-    pasa.add(m);
-  }
+  const suelo = mat('#ffffff', 1, 0, { map: pasto, vertexColors: true, side: THREE.DoubleSide }), orillas = [terreno(-1), terreno(1)];
   // Cinco fichas de 240 m; cada una muestra la zona que le toca según los kilómetros recorridos
   const fichas = Array.from({ length: 5 }, () => {
-    const g = new THREE.Group(), zonas = Array.from({ length: 4 }, () => new THREE.Group());
-    g.add(...zonas); escena.add(g);
-    return { g, zonas };
+    const g = new THREE.Group(), zonas = Array.from({ length: 8 }, () => new THREE.Group());
+    const tierra = orillas.map((o) => { const m = new THREE.Mesh(o, suelo); m.receiveShadow = true; m.frustumCulled = false; return m; }), corte = new THREE.Group(), boca = new THREE.Group(), salida = new THREE.Group();
+    salida.position.z = -P;
+    g.add(...zonas, ...tierra, corte, boca, salida); escena.add(g);
+    return { g, zonas, tierra, corte, boca, salida };
   });
   const plantar = (geo, material, lista, sombra, zona = -1) => {
     const o = new THREE.Object3D(), matrices = lista.map((it) => {
@@ -245,7 +262,7 @@ export function crearMundo(renderer) {
     }
   };
   const bosque = (n, min, max) => Array.from({ length: n }, () => {
-    const x = (r() < 0.5 ? -1 : 1) * (min + r() ** 1.6 * (max - min)), z = -r() * P;
+    const d = min + r() ** 1.6 * (max - min), x = r() < 0.5 ? -d - 24.8 : d + 3.4, z = -r() * P;
     return { x, z, y: alto(x, z) - 0.2, a: r() * 6, e: 0.75 + r() * 0.75 };
   });
   const P1 = pino(), P2 = eucalipto(), P3 = matorral(), P4 = yerba();
@@ -255,21 +272,22 @@ export function crearMundo(renderer) {
   // 1 bosque cerrado
   plantar(...P1, bosque(150, 10.5, 95), true, 1); plantar(...P2, bosque(30, 11, 60), true, 1); plantar(...P3, bosque(90, 8.6, 30), true, 1); plantar(...P4, bosque(200, 7.3, 16), false, 1);
   // 2 ciudad en la ladera
-  for (const [muro, vidrio, filas, cols, n] of [['#c9b79c', '#2c3c48', 9, 6, 9], ['#a8adb0', '#25323c', 14, 8, 8], ['#b5644a', '#33414b', 5, 5, 12], ['#dfe0dc', '#3b5263', 7, 7, 9]]) {
-    const fachada = textura(lienzo(256, 512, (c) => {
+  for (const [muro, vidrio, filas, cols, n] of [['#c9b79c', '#2c3c48', 9, 6, 13], ['#a8adb0', '#25323c', 14, 8, 14], ['#b5644a', '#33414b', 5, 5, 12], ['#8f9499', '#3b5263', 18, 7, 9]]) {
+    const luces = [], fachada = textura(lienzo(256, 512, (c) => {
       c.fillStyle = muro; c.fillRect(0, 0, 256, 512);
       grano(c, 256, 512, 5000, ['rgba(255,255,255,.08)', 'rgba(0,0,0,.09)'], 4);
       const w = 256 / cols, h = 512 / filas;
       for (let i = 0; i < cols; i++) for (let j = 0; j < filas; j++) {
         c.fillStyle = 'rgba(0,0,0,.3)'; c.fillRect(i * w + w * 0.18, j * h + h * 0.2, w * 0.68, h * 0.6);
-        c.fillStyle = r() < 0.12 ? '#ffe2a0' : r() < 0.3 ? '#7f9bab' : vidrio; c.fillRect(i * w + w * 0.22, j * h + h * 0.24, w * 0.6, h * 0.5);
+        const viva = r() < 0.3, v = [i * w + w * 0.22, j * h + h * 0.24, w * 0.6, h * 0.5]; if (viva) luces.push(v);
+        c.fillStyle = viva ? '#ffd48a' : r() < 0.3 ? '#7f9bab' : vidrio; c.fillRect(...v);
         c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(i * w + w * 0.18, j * h + h * 0.78, w * 0.68, h * 0.05);
       }
-    }), 1, 1), lado = mat('#ffffff', 0.75, 0.05, { map: fachada }), techo = mat('#77716a', 0.95);
+    }), 1, 1), lado = mat('#ffffff', 0.75, 0.05, { map: fachada, emissive: '#ffb765', emissiveIntensity: 0.9, emissiveMap: textura(lienzo(256, 512, (c) => { c.fillRect(0, 0, 256, 512); luces.forEach((v, i) => { c.fillStyle = i % 3 ? '#ffffff' : '#8a8a8a'; c.fillRect(...v); }); }), 1, 1) }), techo = mat('#77716a', 0.95);
     plantar(caja(1, 1, 1).translate(0, 0.5, 0), [lado, lado, techo, techo, lado, lado], Array.from({ length: n }, () => {
-      const x = (r() < 0.5 ? -1 : 1) * (21 + r() ** 1.3 * 75), z = -r() * P;
-      return { x, z, y: alto(x, z) - 4, a: (r() - 0.5) * 0.3, t: [8 + r() * 6, filas * (2.6 + r() * 0.8) + 4, 9 + r() * 8] };
-    }), true, 2);
+      const d = 22 + r() ** 1.5 * 70, x = r() < 0.5 ? -d - 20 : d, z = -r() * P;
+      return { x, z, y: alto(x, z) - 4, a: 0, t: [9 + r() * 7, filas * (3.2 + r() * 1.6) + 4, 11 + r() * 10] };
+    }), false, 2);
   }
   plantar(...P2, bosque(14, 11, 30), true, 2); plantar(...P3, bosque(26, 8.8, 18), true, 2);
   // 3 páramo: pajonal y piedras
@@ -281,18 +299,119 @@ export function crearMundo(renderer) {
 
   const galvanizado = mat('#a3a7a9', 0.62, 0.35);
   const largoB = LEJOS + DETRAS;
-  for (const l of [-1, 1]) for (const [y, x] of [[0.64, 0], [0.57, 0.045], [0.71, 0.045]]) {
+  for (const l of [CONTRA - 10.3, 10.3]) for (const [y, x] of [[0.64, 0], [0.57, 0.045], [0.71, 0.045]]) { // orilla derecha y orilla de la calzada contraria
     const b = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.085, largoB, 1, 1, 280), galvanizado);
-    b.position.set(l * (6.75 + x), y, DETRAS - largoB / 2);
+    b.position.set(l - Math.sign(l) * (0.05 - x), y, DETRAS - largoB / 2);
     b.castShadow = true; b.receiveShadow = true;
     escena.add(b);
   }
   const postes = [];
-  for (let z = 0; z < P; z += 4) for (const l of [-1, 1]) postes.push({ x: l * 6.88, y: 0.35, z: -z });
+  for (let z = 0; z < P; z += 4) for (const l of [CONTRA - 10.38, 10.38]) postes.push({ x: l, y: 0.35, z: -z });
   plantar(caja(0.1, 0.85, 0.14), galvanizado, postes, true);
+  // Muros de contención de la ciudad y barrera de hormigón entre las dos calzadas
+  const tira = (g) => { const p = g.attributes.position, u = g.attributes.uv; for (let i = 0; i < p.count; i++) u.setXY(i, p.getZ(i) / 8, p.getY(i) / 4); return g; };
+  const hormigon = mat('#ffffff', 0.9, 0, { map: textura(lienzo(512, 256, (c) => {
+    c.fillStyle = '#a39f98'; c.fillRect(0, 0, 512, 256);
+    grano(c, 512, 256, 16000, ['rgba(255,255,255,.08)', 'rgba(0,0,0,.09)', 'rgba(70,60,50,.07)'], 3);
+    for (let i = 0; i < 26; i++) { const g = c.createLinearGradient(0, 0, 0, 200); g.addColorStop(0, 'rgba(30,26,24,.22)'); g.addColorStop(1, 'rgba(30,26,24,0)'); c.fillStyle = g; c.fillRect(r() * 512, 0, 4 + r() * 18, 200); }
+    c.fillStyle = 'rgba(0,0,0,.4)'; c.fillRect(0, 0, 4, 256); c.fillRect(256, 0, 3, 256); c.fillRect(0, 0, 512, 5);
+  }), 1, 1) });
+  const muroR = tira(new THREE.BoxGeometry(0.5, 3.6, P, 1, 1, 60).translate(0, 1.8, -P / 2)), muroL = tira(new THREE.BoxGeometry(0.5, 5.2, P, 1, 1, 60).translate(0, 2.6, -P / 2));
+  plantar(muroR, hormigon, [{ x: 12.9, y: -0.1, z: 0 }], true, 2); plantar(muroL, hormigon, [{ x: -34.4, y: -0.1, z: 0 }], true, 2);
+  for (const [x, y] of [[12.9, 3.55], [-34.4, 5.15]]) plantar(new THREE.BoxGeometry(0.75, 0.22, P, 1, 1, 60).translate(0, 0, -P / 2), galvanizado, [{ x, y, z: 0 }], false, 2);
+  for (const [w, h, y] of [[0.62, 0.3, 0.13], [0.42, 0.24, 0.38], [0.26, 0.5, 0.7]]) plantar(tira(new THREE.BoxGeometry(w, h, P, 1, 1, 60).translate(0, 0, -P / 2)), hormigon, [{ x: MEDIO, y, z: 0 }], true);
+  // Avisos verdes sobre la vía
+  const salida = textura(lienzo(512, 160, (c) => {
+    c.fillStyle = '#0b6b3a'; c.fillRect(0, 0, 512, 160); c.strokeStyle = '#fff'; c.lineWidth = 6; c.strokeRect(9, 9, 494, 142);
+    c.fillStyle = '#fff'; c.font = '700 54px "Arial Narrow", system-ui, sans-serif'; c.fillText('CENTRO', 34, 72); c.fillText('AUTOPISTA SUR', 34, 130); c.font = '900 60px system-ui'; c.fillText('↑', 430, 96);
+  }), 1, 1);
+  plantar(mergeGeometries([caja(23, 0.18, 0.18).translate(0.8, 6.9, 0), cilindro(0.14, 7, 12).translate(12.2, 3.5, 0), cilindro(0.14, 7, 12).translate(MEDIO, 3.5, 0)]), galvanizado, [{ x: 0, y: 0, z: -150 }], true, 2);
+  plantar(caja(5.2, 1.6, 0.08), mat('#ffffff', 0.5, 0, { map: salida, emissive: '#ffffff', emissiveMap: salida, emissiveIntensity: 0.25 }), [{ x: 5.2, y: 6.9, z: -149.8 }], false, 2);
   // Postes de luz en la ciudad
   const farola = mergeGeometries([cilindro(0.07, 8, 10, 0.11).translate(0, 4, 0), caja(2.4, 0.09, 0.09).translate(-1.1, 7.95, 0), caja(0.7, 0.1, 0.24).translate(-2.3, 7.9, 0)]);
-  plantar(farola, galvanizado, [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ x: i % 2 ? 7.6 : -7.6, y: 0, z: -15 - i * 30, a: i % 2 ? 0 : Math.PI })), true, 2);
+  const luminarias = [0, 1, 2, 3, 4, 5].flatMap((i) => [[11.7, 0], [MEDIO, 0], [MEDIO, Math.PI]].map(([x, a]) => ({ x, y: 0, z: -20 - i * 40, a })));
+  for (const zona of [2, 4, 7]) {
+  plantar(farola, galvanizado, luminarias, true, zona);
+  plantar(caja(0.62, 0.03, 0.2).translate(-2.3, 7.84, 0), mat('#ffe2b0', 0.4, 0, { emissive: '#ffc877', emissiveIntensity: 7 }), luminarias, false, zona);
+  }
+  const redondo = (pasos) => textura(lienzo(128, 128, (c) => { const g = c.createRadialGradient(64, 64, 0, 64, 64, 64); for (const [d, k] of pasos) g.addColorStop(d, `rgba(255,255,255,${k})`); c.fillStyle = g; c.fillRect(0, 0, 128, 128); }), 1, 1);
+  const brilla = { map: redondo([[0, 1], [0.15, 0.65], [0.4, 0.22], [1, 0]]), color: '#ffbe73', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false };
+  plantar(new THREE.PlaneGeometry(15, 19).rotateX(-Math.PI / 2).translate(-3.2, 0.03, 0), new THREE.MeshBasicMaterial({ ...brilla, map: redondo([[0, 1], [0.35, 0.62], [0.7, 0.2], [1, 0]]), opacity: 0.42, polygonOffset: true, polygonOffsetFactor: -2 }), luminarias, false, 2);
+
+  const focos = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(luminarias.flatMap(({ x, z, a }) => [x + (a ? 2.3 : -2.3), 7.8, z]), 3));
+  for (const f of fichas) { const q = new THREE.Points(focos, new THREE.PointsMaterial({ ...brilla, size: 7 })); q.frustumCulled = false; f.zonas[2].add(q); }
+
+  // ---------- 4 puente colgante ----------
+  const concreto = mat('#8f8d8a', 0.85), acero = mat('#59626a', 0.5, 0.5), lejos = [];
+  const cable = (z) => 7 + 45 * ((120 - Math.abs(z + 120)) / 120) ** 2, lados = [13, CONTRA - 13];
+  lejos.push(new THREE.BoxGeometry(49, 1.1, P, 1, 1, 60).translate(MEDIO, -0.7, -P / 2));
+  plantar(mergeGeometries([...lejos, ...[-60, -180].map((z) => caja(44, 1.4, 2).translate(MEDIO, -1.7, z))]), concreto, [{ x: 0, y: 0, z: 0 }], false, 4);
+  plantar(mergeGeometries([...lados.map((x) => caja(3, 64, 4).translate(x, 22, -120)), ...[18, 38, 51].map((y) => caja(28, 2.6, 2.8).translate(MEDIO, y, -120)), caja(34, 4, 9).translate(MEDIO, -7.5, -120)].map((g) => g)), concreto, [{ x: 0, y: 0, z: 0 }], true, 4);
+  const tensores = [];
+  for (const x of lados) {
+    const curvaCable = Array.from({ length: 41 }, (_, i) => new THREE.Vector3(x, cable(-i * 6), -i * 6));
+    tensores.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(curvaCable), 60, 0.26, 7));
+    for (let z = -6; z > -P; z -= 12) tensores.push(new THREE.CylinderGeometry(0.06, 0.06, cable(z), 5).translate(x, cable(z) / 2, z));
+  }
+  plantar(mergeGeometries(tensores), acero, [{ x: 0, y: 0, z: 0 }], true, 4);
+
+  // ---------- Mar ----------
+  const olas = textura(lienzo(512, 512, (c) => { c.fillStyle = '#808080'; c.fillRect(0, 0, 512, 512); for (let i = 0; i < 2600; i++) { const x = r() * 512, y = r() * 512, l = 8 + r() * 34; c.strokeStyle = r() < 0.5 ? 'rgba(255,255,255,.16)' : 'rgba(0,0,0,.16)'; c.lineWidth = 1 + r() * 3; for (const [dx, dy] of [[0, 0], [512, 0], [-512, 0]]) { c.beginPath(); c.moveTo(x + dx, y + dy); c.quadraticCurveTo(x + l / 2 + dx, y - 5 + dy, x + l + dx, y + dy); c.stroke(); } } }), 110, 92, false);
+  const agua = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1104, 50, 60).rotateX(-Math.PI / 2), mat('#0f3a55', 0.34, 0, { bumpMap: olas, bumpScale: 2, envMapIntensity: 0.55 }));
+  agua.position.set(0, -6, DETRAS - 552);
+  escena.add(agua);
+  const tierraCorte = new THREE.MeshStandardMaterial({ color: '#6d5a45', roughness: 1 });
+  for (const f of fichas) f.corte.add(new THREE.Mesh(caja(480, 7, 4).translate(0, -3.75, 0), tierraCorte));
+
+  // ---------- 5 túnel ----------
+  const boveda = (rx, ry, cara) => { // media elipse a lo largo de la ficha
+    const g = new THREE.CylinderGeometry(1, 1, P, 40, 60, true, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2);
+    return g.scale(rx, cara * ry, 1).translate(MEDIO, 0, -P / 2);
+  };
+  const interior = boveda(23.9, 11.5, 1), alt = interior.attributes.position; let maxY = -99; for (let i = 0; i < alt.count; i++) maxY = Math.max(maxY, alt.getY(i));
+  if (maxY < 1) { interior.scale(1, -1, 1); }
+  const forro = mat('#77777a', 0.55, 0.1, { side: THREE.DoubleSide, map: textura(lienzo(512, 512, (c) => { c.fillStyle = '#8e8f92'; c.fillRect(0, 0, 512, 512); grano(c, 512, 512, 14000, ['rgba(0,0,0,.1)', 'rgba(255,255,255,.07)'], 3); c.fillStyle = 'rgba(0,0,0,.45)'; for (let i = 0; i < 4; i++) c.fillRect(0, i * 128, 512, 4); c.fillRect(0, 0, 3, 512); c.fillRect(256, 0, 3, 512); }), 12, 20) });
+  plantar(interior, forro, [{ x: 0, y: 0, z: 0 }], true, 5);
+  plantar(new THREE.BoxGeometry(0.6, 11.4, P, 1, 1, 60).translate(MEDIO, 5.7, -P / 2), hormigon, [{ x: 0, y: 0, z: 0 }], false, 5);
+  const neon = (color, x, y, w, h) => plantar(new THREE.BoxGeometry(w, h, P, 1, 1, 60).translate(x, y, -P / 2), new THREE.MeshBasicMaterial({ color, toneMapped: false, fog: false }), [{ x: 0, y: 0, z: 0 }], false, 5);
+  neon('#19e0ff', 11.5, 2.6, 0.1, 0.16); neon('#c44bff', MEDIO + 0.4, 2.6, 0.1, 0.16); neon('#19e0ff', MEDIO - 0.4, 2.6, 0.1, 0.16); neon('#c44bff', CONTRA - 11.5, 2.6, 0.1, 0.16);
+  plantar(caja(1.6, 0.1, 5), new THREE.MeshBasicMaterial({ color: '#fff3dc', toneMapped: false }), Array.from({ length: 24 }, (_, i) => ({ x: i % 2 ? 0 : CONTRA, y: 8.6, z: -10 - Math.floor(i / 2) * 20 })), false, 5);
+  plantar(new THREE.PlaneGeometry(22, 24).rotateX(-Math.PI / 2).translate(0, 0.03, 0), new THREE.MeshBasicMaterial({ ...brilla, color: '#cfe4ff', map: redondo([[0, 1], [0.35, 0.62], [0.7, 0.2], [1, 0]]), opacity: 0.3 }), Array.from({ length: 24 }, (_, i) => ({ x: i % 2 ? 0 : CONTRA, y: 0, z: -10 - Math.floor(i / 2) * 20 })), false, 5);
+  for (const [x, color] of [[8.5, '#19e0ff'], [-8.5, '#c44bff']]) plantar(new THREE.PlaneGeometry(9, P, 1, 60).rotateX(-Math.PI / 2).translate(x, 0.04, -P / 2), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false }), [{ x: 0, y: 0, z: 0 }], false, 5);
+  // Cerro encima y bocas de entrada y salida
+  const cerro = (x) => 27 * Math.exp(-(((x - MEDIO) / 62) ** 2)) + 1.6 * Math.sin(x * 0.21) - 1.5;
+  const loma = new THREE.PlaneGeometry(300, P, 60, 30).rotateX(-Math.PI / 2).translate(MEDIO, 0, -P / 2), lp = loma.attributes.position;
+  for (let i = 0; i < lp.count; i++) { const borde = Math.sin((-lp.getZ(i) / P) * Math.PI); lp.setY(i, cerro(lp.getX(i)) + borde * (2 + 2 * Math.sin(lp.getX(i) * 0.13 + lp.getZ(i) * 0.09))); loma.attributes.uv.setXY(i, lp.getX(i) / 9, lp.getZ(i) / 10); }
+  loma.computeVertexNormals();
+  plantar(loma, mat('#6f7f45', 1, 0, { map: pasto, side: THREE.DoubleSide }), [{ x: 0, y: 0, z: 0 }], false, 5);
+  const frente = new THREE.Shape(), hueco = new THREE.Path();
+  frente.moveTo(MEDIO - 150, -7); for (let x = -150; x <= 150; x += 5) frente.lineTo(MEDIO + x, cerro(MEDIO + x)); frente.lineTo(MEDIO + 150, -7);
+  hueco.absellipse(MEDIO, -0.3, 23.9, 11.8, 0, Math.PI, false); frente.holes.push(hueco);
+  const roca = new THREE.MeshStandardMaterial({ color: '#8a6a50', roughness: 1, side: THREE.DoubleSide, map: textura(lienzo(512, 512, (c) => { c.fillStyle = '#c9bdb0'; c.fillRect(0, 0, 512, 512); for (let i = 0; i < 900; i++) { c.fillStyle = r() < 0.5 ? 'rgba(60,45,35,.16)' : 'rgba(255,240,220,.13)'; const x = r() * 512, y = r() * 512, l = 10 + r() * 60; c.beginPath(); c.moveTo(x, y); c.lineTo(x + l, y + r() * 26); c.lineTo(x + l * 0.4, y + 14 + r() * 30); c.fill(); } }), 0.06, 0.06) });
+  const cara = new THREE.ShapeGeometry(frente, 40), aro = new THREE.Shape(), aroH = new THREE.Path();
+  aro.absellipse(MEDIO, 0, 26, 13.8, 0, Math.PI, false); aroH.absellipse(MEDIO, 0, 23.7, 11.4, 0, Math.PI, false); aro.holes.push(aroH);
+  const anillo = new THREE.ExtrudeGeometry(aro, { depth: 1.6, bevelEnabled: false, curveSegments: 40 }).translate(0, 0, -0.8);
+  for (const f of fichas) for (const g of [f.boca, f.salida]) { g.add(new THREE.Mesh(cara, roca), new THREE.Mesh(anillo, concreto)); g.children.forEach((m) => { m.receiveShadow = true; }); }
+
+  // ---------- 6 costa: playa y palmeras a la izquierda, cerros a la derecha ----------
+  const P5 = palmera(), arena = new THREE.PlaneGeometry(42, P, 14, 38).rotateX(-Math.PI / 2).translate(CONTRA - 31, 0, -P / 2), ap = arena.attributes.position;
+  for (let i = 0; i < ap.count; i++) { const q = Math.max(0, (CONTRA - 10 - ap.getX(i)) / 42); ap.setY(i, -0.1 - q ** 1.5 * (6.6 + 0.8 * Math.sin((ap.getZ(i) / P) * Math.PI * 4))); arena.attributes.uv.setXY(i, ap.getX(i) / 6, ap.getZ(i) / 6); }
+  arena.computeVertexNormals();
+  plantar(arena, mat('#e3c08a', 1, 0, { map: pasto }), [{ x: 0, y: 0, z: 0 }], false, 6);
+  plantar(...P5, Array.from({ length: 26 }, (_, i) => i % 3 ? { x: CONTRA - 13 - r() * 16, y: -1.1, z: -r() * P, a: r() * 6, e: 0.8 + r() * 0.5 } : { x: 15 + r() * 6, y: -0.2, z: -r() * P, a: r() * 6, e: 0.8 + r() * 0.5 }), true, 6);
+  const derecha = (l) => l.filter((q) => q.x > 0);
+  plantar(...P2, derecha(bosque(60, 14, 90)), true, 6); plantar(...P3, derecha(bosque(80, 9, 45)), true, 6); plantar(...P4, derecha(bosque(420, 7.3, 26)), false, 6);
+
+  // ---------- 7 puerto: contenedores, bodegas y grúas ----------
+  const chapa = textura(lienzo(256, 128, (c) => { c.fillStyle = '#fff'; c.fillRect(0, 0, 256, 128); for (let x = 0; x < 256; x += 12) { c.fillStyle = 'rgba(0,0,0,.2)'; c.fillRect(x, 6, 5, 116); } c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(0, 0, 256, 6); c.fillRect(0, 122, 256, 6); grano(c, 256, 128, 700, ['rgba(80,40,20,.25)'], 4); }), 1, 1);
+  const pilas = ['#b5362c', '#1f5fa8', '#d98a1f', '#2f8a57', '#8b9196'].map(() => []);
+  for (let i = 0; i < 46; i++) { const x = 17 + Math.floor(r() * 5) * 3, z = -8 - Math.floor(r() * 17) * 13.2, n = 1 + Math.floor(r() * 4); for (let k = 0; k < n; k++) pilas[Math.floor(r() * 5)].push({ x, y: k * 2.62 + 1.2, z }); }
+  ['#b5362c', '#1f5fa8', '#d98a1f', '#2f8a57', '#8b9196'].forEach((c, i) => plantar(caja(2.45, 2.6, 12.2), mat(c, 0.7, 0.2, { map: chapa }), pilas[i], true, 7));
+  plantar(caja(34, 0.3, P).translate(28, 0.05, -P / 2), concreto, [{ x: 0, y: 0, z: 0 }], false, 7);
+  plantar(caja(24, 13, 40), mat('#8d4a3a', 0.8, 0.1, { map: chapa }), [{ x: 50, y: 6, z: -50 }, { x: 52, y: 6, z: -165 }], false, 7);
+  const grua = mergeGeometries([...[-9, 9].flatMap((z) => [-7, 7].map((x) => caja(1, 34, 1).translate(x, 17, z))), ...[-7, 7].map((x) => caja(0.9, 1.2, 18).translate(x, 24, 0)), ...[-9, 9].map((z) => caja(14, 1.2, 0.9).translate(0, 34, z)), caja(64, 1.8, 3).translate(-12, 35, 0), caja(1, 14, 1).translate(0, 42, 0), caja(5, 3, 4).translate(-8, 32.5, 0)]);
+  plantar(grua, mat('#e0a21b', 0.5, 0.3), [{ x: 32, y: 0, z: -120, a: 0 }, { x: CONTRA - 30, y: -6, z: -60, a: Math.PI }, { x: CONTRA - 30, y: -6, z: -180, a: Math.PI }], true, 7);
+  plantar(caja(30, 6, P).translate(CONTRA - 28, -3.4, -P / 2), concreto, [{ x: 0, y: 0, z: 0 }], false, 7);
 
   // Radar: brazo con cámara sobre la vía, y un aviso 300 m antes
   const letrero = (dibujo, w, h) => new THREE.Mesh(caja(w, h, 0.06), mat('#ffffff', 0.5, 0, { map: textura(lienzo(256, Math.round((256 * h) / w), dibujo), 1, 1) }));
@@ -302,13 +421,13 @@ export function crearMundo(renderer) {
     c.fillStyle = '#111'; c.font = `900 ${q * 0.78}px "Arial Narrow", system-ui, sans-serif`; c.textAlign = 'center'; c.fillText(LIMITE_KMH, cx, cy + q * 0.28);
   };
   const portico = new THREE.Group(), avisoRadar = new THREE.Group(), oscuro = mat('#1c1f22', 0.5, 0.4);
-  portico.add(new THREE.Mesh(mergeGeometries([cilindro(0.13, 6.6, 14, 0.17).translate(7.5, 3.3, 0), caja(9, 0.2, 0.2).translate(3.1, 6.4, 0)]), galvanizado));
-  portico.add(new THREE.Mesh(mergeGeometries([-1, 1, 3.4, -3.4].map((x) => caja(0.42, 0.36, 0.6).translate(x === -1 || x === 1 ? x * 0.35 : x, 6.05, 0.05))), oscuro));
+  portico.add(new THREE.Mesh(mergeGeometries([cilindro(0.13, 6.6, 14, 0.17).translate(11, 3.3, 0), caja(16, 0.2, 0.2).translate(3.1, 6.4, 0)]), galvanizado));
+  portico.add(new THREE.Mesh(mergeGeometries([-3.5, 0, 3.5, 7].map((x) => caja(0.42, 0.36, 0.6).translate(x, 6.05, 0.05))), oscuro));
   const cartelRadar = letrero((c) => { c.fillStyle = '#12539c'; c.fillRect(0, 0, 256, 128); limite(c, 60, 64, 48); c.fillStyle = '#fff'; c.font = '900 44px "Arial Narrow", system-ui, sans-serif'; c.textAlign = 'left'; c.fillText('RADAR', 120, 80); }, 2.8, 1.4);
-  cartelRadar.position.set(5.2, 7.3, 0.12); portico.add(cartelRadar);
-  avisoRadar.add(new THREE.Mesh(cilindro(0.06, 3.4, 10).translate(7.7, 1.7, 0), galvanizado));
+  cartelRadar.position.set(7, 7.3, 0.12); portico.add(cartelRadar);
+  avisoRadar.add(new THREE.Mesh(cilindro(0.06, 3.4, 10).translate(11.2, 1.7, 0), galvanizado));
   const cartelAviso = letrero((c) => { c.fillStyle = '#12539c'; c.fillRect(0, 0, 256, 320); limite(c, 128, 108, 88); c.fillStyle = '#fff'; c.font = '900 50px "Arial Narrow", system-ui, sans-serif'; c.textAlign = 'center'; c.fillText('RADAR', 128, 246); c.fillText('300 m', 128, 298); }, 1.5, 1.875);
-  cartelAviso.position.set(7.7, 3.6, 0.08); avisoRadar.add(cartelAviso);
+  cartelAviso.position.set(11.2, 3.6, 0.08); avisoRadar.add(cartelAviso);
   escena.add(portico, avisoRadar);
 
   const meta = new THREE.Group(), blanco = mat('#eef0f1', 0.6), cartel = textura(lienzo(1024, 128, (c) => {
@@ -316,14 +435,14 @@ export function crearMundo(renderer) {
     c.fillStyle = '#111'; c.fillRect(330, 0, 364, 128);
     c.fillStyle = '#fff'; c.font = '900 104px system-ui, sans-serif'; c.textAlign = 'center'; c.fillText('META', 512, 101);
   }), 1, 1);
-  for (const l of [-1, 1]) meta.add(new THREE.Mesh(caja(0.35, 7, 0.35).translate(l * 7.3, 3.5, 0), blanco));
-  meta.add(new THREE.Mesh(caja(14.9, 1.8, 0.3).translate(0, 6.4, 0), mat('#ffffff', 0.6, 0, { map: cartel })));
+  for (const l of [-1, 1]) meta.add(new THREE.Mesh(caja(0.35, 7, 0.35).translate(l * 10.8, 3.5, 0), blanco));
+  meta.add(new THREE.Mesh(caja(22, 1.8, 0.3).translate(0, 6.4, 0), mat('#ffffff', 0.6, 0, { map: cartel })));
   meta.visible = false;
   escena.add(meta);
 
   const cordillera = montanas();
   escena.add(cordillera);
-  let rumbo = 0, kAhora = 0;
+  let rumbo = 0, kAhora = 0, sombra = 0;
 
   return {
     escena, sol,
@@ -336,13 +455,21 @@ export function crearMundo(renderer) {
       dobla.value.set(k, Math.sin(s / 340) / 5200);
       tex.map.offset.y = (s / 12) % 1;
       tex.bumpMap.offset.y = (s / 2) % 1;
-      pasa.position.z = s % P;
       const base = Math.floor(s / P);
       fichas.forEach((f, i) => {
         f.g.position.z = (s % P) + (2 - i) * P;
-        const z = Math.floor(Math.max(0, base + i - 2) / 5) % 4; // cambia de zona cada 1,2 km
-        f.zonas.forEach((q, n) => { q.visible = n === z; });
+        const n = base + i - 2, z = zonaDe(n), mar = conMar(z);
+        f.zonas.forEach((q, k) => { q.visible = k === z; });
+        f.tierra[0].visible = !mar; f.tierra[1].visible = z !== 4;
+        f.corte.visible = mar !== conMar(zonaDe(n - 1)) || (z === 4) !== (zonaDe(n - 1) === 4);
+        f.boca.visible = z === 5 && zonaDe(n - 1) !== 5; f.salida.visible = z === 5 && zonaDe(n + 1) !== 5;
       });
+      agua.visible = [0, 1, 2, 3, 4].some((i) => conMar(zonaDe(base + i - 2)));
+      olas.offset.set(performance.now() / 90000, (s / 12) % 1 + performance.now() / 60000);
+      // Dentro del túnel no entra el sol
+      const dentro = zonaDe(base) === 5 ? 1 : 0;
+      sombra += (dentro - sombra) * Math.min(1, avance / 25);
+      sol.intensity = 2.6 * (1 - sombra * 0.95); escena.environmentIntensity = 1.5 * (1 - sombra * 0.3);
       const radar = Math.max(1, Math.ceil((s - 30) / CADA_RADAR)) * CADA_RADAR;
       portico.position.z = s - radar; avisoRadar.position.z = s - radar + 300;
       portico.visible = !conMeta && radar - s < 620; avisoRadar.visible = !conMeta && radar - s - 300 < 620 && radar - s - 300 > -30;

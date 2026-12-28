@@ -1,16 +1,20 @@
 // Reglas del juego sin gráficos. Metros, segundos y m/s; s = avance por la carretera, x = posición lateral.
-export const CARRIL = 3.5;
-export const BORDE = 6.1;
-export const META = 3000;
+export const CARRIL = 3.5, CARRILES = 5; // por sentido
+export const carrilX = (n) => (n - (CARRILES - 1) / 2) * CARRIL;
+export const BORDE = 9.6;
+export const META = 6000;
 export const V_TRAFICO = 24;
 export const V_MIN = 26; // frenar no baja de aquí: así ningún carro te alcanza por detrás
 
 export const MOTOS = [
-  { nombre: 'Yamaha MT-09', vmax: 62, acel: 8.8, manejo: 8.2, estilo: 'naked', pintura: '#32383e', acento: '#00c8dc', aro: '#00c8dc', horquilla: '#b98a3c', cilindros: 3, caballito: 0.2 },
-  { nombre: 'Yamaha R1', vmax: 74, acel: 9.4, manejo: 6.8, estilo: 'deportiva', pintura: '#0b3fbf', acento: '#0a0d14', aro: '#1450d8', horquilla: '#c79a45', cilindros: 4 },
-  { nombre: 'BMW S1000RR', vmax: 75, acel: 9.6, manejo: 7.0, estilo: 'deportiva', pintura: '#f1f3f5', acento: '#15171a', aro: '#1a1c1f', horquilla: '#c79a45', cilindros: 4, franjas: ['#6cb7e6', '#1f2f86', '#d3202a'], aletas: true },
-  { nombre: 'Kawasaki Z900', vmax: 65, acel: 8.4, manejo: 7.7, estilo: 'naked', pintura: '#3fae1d', acento: '#15181a', aro: '#1b1e20', horquilla: '#2a2d30', cilindros: 4 },
-  { nombre: 'Honda Africa Twin', vmax: 56, acel: 7.6, manejo: 9.2, estilo: 'aventura', pintura: '#c9181e', acento: '#f0f2f3', aro: '#c79a45', horquilla: '#c79a45', cilindros: 2 },
+  { nombre: 'Yamaha MT-09', vmax: 78, acel: 9.6, manejo: 8.2, estilo: 'naked', pintura: '#454a4f', acento: '#12b5b8', aro: '#141618', linea: '#12c4c6', horquilla: '#d1931f', cilindros: 3, caballito: 0.2 },
+  { nombre: 'Yamaha R1', vmax: 92, acel: 10.4, manejo: 6.8, estilo: 'deportiva', pintura: '#0b3fbf', acento: '#0a0d14', aro: '#1450d8', horquilla: '#c79a45', cilindros: 4 },
+  { nombre: 'BMW S1000RR', vmax: 94, acel: 10.6, manejo: 7.0, estilo: 'deportiva', pintura: '#f1f3f5', acento: '#15171a', aro: '#1a1c1f', horquilla: '#c79a45', cilindros: 4, franjas: ['#6cb7e6', '#1f2f86', '#d3202a'], aletas: true },
+  { nombre: 'Kawasaki Z900', vmax: 80, acel: 9.4, manejo: 7.7, estilo: 'naked', pintura: '#3fae1d', acento: '#15181a', aro: '#1b1e20', horquilla: '#2a2d30', cilindros: 4 },
+  { nombre: 'Honda Africa Twin', vmax: 68, acel: 8.6, manejo: 9.2, estilo: 'aventura', pintura: '#c9181e', acento: '#f0f2f3', aro: '#c79a45', horquilla: '#c79a45', cilindros: 2 },
+  // Las nuevas van al final: el número de cada moto queda guardado en los celulares
+  { nombre: 'Yamaha MT-09 SP', vmax: 81, acel: 9.9, manejo: 8.3, estilo: 'naked', pintura: '#26292d', acento: '#d8352a', aro: '#1497d4', horquilla: '#17191b', cilindros: 3, caballito: 0.22 },
+  { nombre: 'Kawasaki Ninja ZX-10R', vmax: 93, acel: 10.5, manejo: 6.9, estilo: 'deportiva', pintura: '#35c41a', acento: '#111315', aro: '#15171a', horquilla: '#1c1e20', cilindros: 4, franjas: ['#f2f4f5', '#111315', '#f2f4f5'], sinLetras: true, aletas: true },
 ];
 export const ESCAPES = ['De serie', 'Deportivo de carbono', 'Doble de titanio'];
 
@@ -25,7 +29,7 @@ export const ROPERO = [
   ['ropa', 'Arriba', ['Traje de cuero', 'Buzo', 'Camiseta']], ['ropaColor', 'Color de arriba', COLORES], ['detalle', 'Color de los detalles', COLORES],
   ['abajo', 'Abajo', ['Cuero', 'Jean', 'Short']], ['abajoColor', 'Color de abajo', COLORES], ['numero', 'Número', Array.from({ length: 100 }, (_, i) => String(i))],
 ];
-const PILOTO = { casco: 0, diseno: 2, casco2: 2, visor: 0, piel: 2, pelo: 0, peloColor: 0, cuerpo: 1, ropa: 0, ropaColor: 1, detalle: 6, abajo: 0, abajoColor: 1, numero: 9 };
+const PILOTO = { casco: 1, diseno: 0, casco2: 10, visor: 1, piel: 2, pelo: 0, peloColor: 0, cuerpo: 1, ropa: 0, ropaColor: 1, detalle: 1, abajo: 0, abajoColor: 1, numero: 9 };
 export const leerPiloto = (d) => Object.fromEntries(ROPERO.map(([k, , lista]) => [k, Number.isInteger(d?.[k]) && lista[d[k]] ? d[k] : PILOTO[k]]));
 
 export const MODELOS = [
@@ -48,19 +52,18 @@ export function azar(semilla) {
 // La misma semilla da el mismo tráfico en todos los celulares. Cada fila deja un carril libre como mínimo.
 export function crearTrafico(semilla) {
   const r = azar(semilla);
-  let carros = [], fila = 0, ultimo = 150;
+  let carros = [], fila = 0, ultimo = 170, libre = 2;
   return (s, t) => {
     const corrido = V_TRAFICO * t;
-    while (ultimo + corrido < s + 480) {
-      const libre = Math.floor(r() * 3);
-      const otro = r() < 0.5 ? (libre + 1 + Math.floor(r() * 2)) % 3 : -1;
-      for (let carril = 0; carril < 3; carril++) {
-        if (carril === libre || carril === otro) continue;
+    while (ultimo + corrido < s + 620) {
+      libre = Math.max(0, Math.min(CARRILES - 1, libre + Math.floor(r() * 5) - 2)); // a lo mucho dos carriles más allá: a 300 km/h no da para más
+      for (let carril = 0; carril < CARRILES; carril++) {
+        if (carril === libre || r() < 0.42) continue;
         const d = r();
         const modelo = d < 0.4 ? 0 : d < 0.7 ? 1 : d < 0.88 ? 2 : 3;
-        carros.push({ fila, carril, modelo, color: Math.floor(r() * 5), x: (carril - 1) * CARRIL + (r() - 0.5) * 0.5, s0: ultimo + (r() - 0.5) * 5 });
+        carros.push({ fila, carril, modelo, color: Math.floor(r() * 5), x: carrilX(carril) + (r() - 0.5) * 0.5, s0: ultimo + (r() - 0.5) * 5 });
       }
-      ultimo += Math.max(48, 85 - fila * 0.5) + r() * 14;
+      ultimo += Math.max(62, 105 - fila * 0.4) + r() * 18;
       fila++;
     }
     carros = carros.filter((c) => c.s0 + corrido > s - 25);
@@ -142,7 +145,7 @@ export function pasoCaida(c, carros, t, vCarros, dt) {
 export function leerEstado(d) {
   if (!d || ![d.s, d.x, d.v].every(Number.isFinite)) return null;
   const entre = (n, a, b) => Math.min(b, Math.max(a, n));
-  return { s: entre(d.s, 0, META + 500), x: entre(d.x, -BORDE, BORDE), v: entre(d.v, 0, 90), caido: d.c === 1 };
+  return { s: entre(d.s, 0, META + 500), x: entre(d.x, -BORDE, BORDE), v: entre(d.v, 0, 110), caido: d.c === 1 };
 }
 export function leerJugador(d) {
   return {
@@ -155,7 +158,7 @@ export function leerJugador(d) {
 }
 
 // ---------- Radares y policía (solo jugando solo) ----------
-export const LIMITE_KMH = 120, CADA_RADAR = 1000;
+export const LIMITE_KMH = 120, CADA_RADAR = 2000;
 const PATRULLAS = [['moto'], ['moto', 'carro'], ['moto', 'carro', 'moto']];
 export const nuevaPolicia = () => ({ nivel: 0, unidades: [], resta: 0, atrapado: 0, escapes: 0 });
 
@@ -178,17 +181,17 @@ export function pasarRadar(pol, p, sAntes) {
 export function pasoPolicia(pol, p, carros, t, vmax, dt) {
   if (!pol.unidades.length) return null;
   let cerca = false, menor = Infinity;
-  const tope = vmax * (0.93 + pol.nivel * 0.015); // a fondo te alejas de a poco; si frenas, te alcanzan
+  const tope = vmax * (0.88 + pol.nivel * 0.015); // a fondo te alejas de a poco; si frenas, te alcanzan
   pol.unidades.forEach((u, i) => {
     const moto = u.tipo === 'moto', ancho = moto ? 0.45 : 0.95, medio = moto ? 1.1 : 2.3;
     const dif = p.s - 1.5 - i * 4 - u.s;
     let v = Math.min(tope, Math.max(0, p.v + Math.max(-12, Math.min(10, dif * 0.22))));
     // Se te pone al lado cuando te alcanza; antes, busca el hueco entre los carros
-    let x = dif < 25 ? Math.max(-5.2, Math.min(5.2, p.x + u.lado * (moto ? 1.5 : 2.3))) : u.x;
+    let x = dif < 25 ? Math.max(0.9 - BORDE, Math.min(BORDE - 0.9, p.x + u.lado * (moto ? 1.5 : 2.3))) : u.x;
     const delante = carros.map((c) => ({ x: c.x, m: MODELOS[c.modelo], ds: c.s0 + V_TRAFICO * t - u.s }))
       .filter((c) => c.ds > -c.m.largo / 2 - medio - 1 && c.ds < 18 + Math.max(0, u.v - V_TRAFICO) * 1.7);
     const tapa = (q) => delante.some((c) => Math.abs(c.x - q) < c.m.ancho / 2 + ancho + 0.25);
-    if (tapa(x)) x = [-CARRIL, 0, CARRIL].filter((q) => !tapa(q)).sort((a, b) => Math.abs(a - u.x) - Math.abs(b - u.x))[0] ?? u.x;
+    if (tapa(x)) x = Array.from({ length: CARRILES }, (_, n) => carrilX(n)).filter((q) => !tapa(q)).sort((a, b) => Math.abs(a - u.x) - Math.abs(b - u.x))[0] ?? u.x;
     for (const c of delante) if (c.ds > 0 && Math.abs(c.x - u.x) < c.m.ancho / 2 + ancho) v = Math.min(v, V_TRAFICO - 1 + Math.max(0, c.ds - c.m.largo / 2 - medio - 3) * 1.1);
     u.v += Math.max(-20 * dt, Math.min(9 * dt, v - u.v));
     u.vx += (Math.max(-7, Math.min(7, (x - u.x) * 2.6)) - u.vx) * Math.min(1, 8 * dt);

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { Armador, bola, caja, cilindro, cuerpo, lienzo, mat, palo, tubo } from './formas.js';
 import { COLORES, PELO, PIEL } from './reglas.js';
 
-export const CADERA = [0, 1.02, 0.16];
+export const CADERA = [0, 1.02, 0.16], DE_PIE = 1.07; // altura de la cadera sentado y parado
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), ARRIBA = V(0, 1, 0);
 const negro = mat('#141517', 0.6), suela = mat('#e9e9e6', 0.8), blancoOjo = mat('#f7f5f0', 0.25), pupila = mat('#1a0f08', 0.1);
 
@@ -194,14 +194,14 @@ export function crearPiloto(cfg, estilo) {
     saludar() { s.saludo = 1.7; },
     soloBrazos(si) { torso.visible = !si; },
     // quieto: moto parada; mirar: hacia dónde voltea la cabeza; caida: datos de la caída o null
-    animar(dt, { v = 0, vx = 0, freno = false, quieto = false, mirar = 0, caida = null }) {
+    animar(dt, { v = 0, vx = 0, freno = false, quieto = false, mirar = 0, caida = null, dePie = false }) {
       s.t += dt; s.saludo = Math.max(0, s.saludo - dt);
       suave('incl', vx / 8, 7 * dt); suave('agacha', Math.min(1, v / 60) ** 2 - (freno ? 0.6 : 0), 4 * dt);
       suave('pie', quieto ? 1 : 0, 5 * dt); suave('mira', mirar, 3 * dt); s.suelto = caida ? Math.min(1, s.suelto + 5 * dt) : 0;
       const respira = Math.sin(s.t * 2.1), f = 1 - s.suelto, i = s.incl * f;
-      const pecho = (inclinado + s.agacha * (dep ? 0.2 : 0.24) - s.pie * (dep ? 0.12 : 0.1)) * f + 0.15 * s.suelto + respira * 0.012;
+      const pecho = dePie ? respira * 0.012 : (inclinado + s.agacha * (dep ? 0.2 : 0.24) - s.pie * (dep ? 0.12 : 0.1)) * f + 0.15 * s.suelto + respira * 0.012;
       torso.rotation.set(-pecho, -i * 0.12, -i * 0.3);
-      torso.position.set(i * 0.075, -0.02 + respira * 0.002, 0.13);
+      torso.position.set(i * 0.075, -0.02 + respira * 0.002, dePie ? 0 : 0.13);
       cabeza.rotation.set(pecho * 0.93 + s.agacha * 0.04 + (s.pie ? Math.sin(s.t * 0.7) * 0.05 * s.pie : 0), THREE.MathUtils.clamp(-i * 0.55 + s.mira, -1.15, 1.15) * f, i * 0.42);
       if (cola) cola.rotation.x = 1.15 - Math.min(1, v / 25) * 1.05 + Math.sin(s.t * 13) * 0.05 * Math.min(1, v / 20);
       if ((s.parpadeo -= dt) < 0) s.parpadeo = 1.5 + Math.random() * 3.5;
@@ -214,17 +214,19 @@ export function crearPiloto(cfg, estilo) {
         b.set(x * manubrio[0], manubrio[1] + 0.012, manubrio[2] + 0.012).sub(resto);
         c.set(x * (0.42 + onda(0) * 0.12), 0.42 + onda(1) * 0.35, -0.12 + onda(2) * 0.3);
         b.lerp(c, s.suelto);
+        if (dePie) b.set(x * 0.29, -0.13 + respira * 0.003, -0.05);
         const alza = x < 0 ? Math.min(1, s.saludo * 3) * f : 0;
         if (alza) b.lerp(c.set(-0.42 + Math.sin(s.t * 11) * 0.09, 0.78, -0.2), alza);
         doblar(a, b, L.brazo, L.ante, hacia.set(x * 1, dep ? 0.1 : -0.35, 0.55), codo, punta);
-        apuntar(o.brazo, a, codo); apuntar(o.ante, codo, punta); o.mano.position.copy(punta); o.mano.rotation.set(alza * 1.5, 0, 0);
+        apuntar(o.brazo, a, codo); apuntar(o.ante, codo, punta); o.mano.position.copy(punta); o.mano.rotation.set(alza ? alza * 1.5 : dePie ? -1.35 : 0, 0, 0);
         // Pierna: de la cadera a la estribera; al estar parado apoya el pie izquierdo
         a.set(x * 0.095 * W, -0.07, 0.01).applyMatrix4(torso.matrix); a.y = Math.max(a.y, -0.16);
         b.set(x * 0.185, dep ? 0.52 : 0.5, dep ? 0.3 : 0.26).sub(resto);
         if (x < 0) b.lerp(c.set(-0.4, 0.11, 0.06).sub(resto), s.pie * f);
         b.lerp(c.set(x * (0.2 + onda(3) * 0.1), -0.72 + onda(4) * 0.2, -0.1 + onda(5) * 0.35), s.suelto);
-        doblar(a, b, L.muslo, L.canilla, hacia.set(x * (0.42 + Math.max(0, i * x) * 0.9), 0.35, -1), codo, punta);
-        apuntar(o.muslo, a, codo); apuntar(o.canilla, codo, punta); o.pie.position.copy(punta); o.pie.rotation.set(0, x * -0.12, 0);
+        if (dePie) b.set(x * 0.15, 0.11 - DE_PIE, x * 0.05 + 0.02);
+        doblar(a, b, L.muslo, L.canilla, hacia.set(dePie ? x * 0.2 : x * (0.42 + Math.max(0, i * x) * 0.9), 0.35, -1), codo, punta);
+        apuntar(o.muslo, a, codo); apuntar(o.canilla, codo, punta); o.pie.position.copy(punta); o.pie.rotation.set(0, x * (dePie ? -0.3 : -0.12), 0);
       }
     },
   };

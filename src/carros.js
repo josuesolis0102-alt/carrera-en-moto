@@ -100,15 +100,15 @@ export function letreroPolicia(ancho, alto, color = '#0d2f7a') {
   return new THREE.Mesh(new THREE.PlaneGeometry(ancho, alto), mat('#ffffff', 0.5, 0, { map: t, transparent: true }));
 }
 export function crearPatrulla() {
-  const raiz = auto(pintura('#f3f5f6'), true), azul = mat('#1746b8', 0.35, 0.2), a = new Armador();
+  const raiz = auto(pintura('#101215'), true), blanco = pintura('#f3f5f6'), a = new Armador();
   for (const x of [-1, 1]) {
-    a.poner(azul, caja(0.02, 0.16, 3.7), [x * 0.905, 0.62, 0.05]);
-    const l = letreroPolicia(1.5, 0.32); l.position.set(x * 0.912, 0.86, 0.1); l.rotation.y = (x * Math.PI) / 2; raiz.add(l);
+    a.poner(blanco, caja(0.02, 0.5, 1.95), [x * 0.905, 0.73, 0.1]);
+    const l = letreroPolicia(1.5, 0.32); l.position.set(x * 0.918, 0.76, 0.1); l.rotation.y = (x * Math.PI) / 2; raiz.add(l);
   }
   a.poner(negro, caja(1.16, 0.05, 0.3), [0, 1.72, 0.1]);
   a.poner(negro, cuerpo([{ z: -2.42, b: 0.38, t: 0.72, w: 0.5, e: 5 }, { z: -2.24, b: 0.36, t: 0.76, w: 0.62, e: 5 }])); // defensa
   raiz.add(a.armar(), sombraPiso(2.75, 5.6));
-  const capo = letreroPolicia(1.1, 0.26); capo.position.set(0, 1.068, -1.45); capo.rotation.set(-Math.PI / 2 + 0.13, 0, Math.PI); raiz.add(capo);
+  const capo = letreroPolicia(1.1, 0.26, '#f3f5f6'); capo.position.set(0, 1.068, -1.45); capo.rotation.set(-Math.PI / 2 + 0.13, 0, Math.PI); raiz.add(capo);
   const luces = balizas([[-0.42, 1.785, 0.1, true, 0.3], [0.42, 1.785, 0.1, false, 0.3], [-0.25, 0.8, -2.42, false], [0.25, 0.8, -2.42, true]]);
   raiz.add(luces.g);
   return { raiz, luces };

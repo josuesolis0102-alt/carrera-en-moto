@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { avanzar, BORDE, caer, choca, crearTrafico, leerEstado, leerJugador, leerPiloto, META, MODELOS, MOTOS, nuevaPolicia, nuevoPiloto, pasarRadar, pasoCaida, pasoPolicia, V_MIN, V_TRAFICO } from './reglas.js';
+import { avanzar, BORDE, caer, CARRILES, carrilX, choca, crearTrafico, leerEstado, leerJugador, leerPiloto, META, MODELOS, MOTOS, nuevaPolicia, nuevoPiloto, pasarRadar, pasoCaida, pasoPolicia, V_MIN, V_TRAFICO } from './reglas.js';
 
 test('misma semilla, mismo tráfico, aunque los jugadores vayan a distinto ritmo', () => {
   const a = crearTrafico(7), b = crearTrafico(7), vistosA = new Map(), vistosB = new Map();
@@ -16,7 +16,7 @@ test('misma semilla, mismo tráfico, aunque los jugadores vayan a distinto ritmo
 test('siempre queda un carril libre', () => {
   const filas = {};
   for (const c of crearTrafico(3)(20000, 0).concat(crearTrafico(3)(0, 0))) (filas[c.fila] ??= new Set()).add(c.carril);
-  for (const f of Object.values(filas)) assert.ok(f.size < 3);
+  for (const f of Object.values(filas)) assert.ok(f.size < CARRILES);
 });
 
 test('todas las motos pueden terminar la carrera sin chocar', () => {
@@ -29,11 +29,11 @@ test('todas las motos pueden terminar la carrera sin chocar', () => {
       const delante = carros.filter((c) => c.s0 + V_TRAFICO * t > p.s - 8);
       const fila = Math.min(...delante.map((c) => c.fila));
       const usados = delante.filter((c) => c.fila === fila);
-      const libres = [0, 1, 2].filter((n) => !usados.some((c) => c.carril === n)).map((n) => (n - 1) * 3.5);
+      const libres = Array.from({ length: CARRILES }, (_, n) => n).filter((n) => !usados.some((c) => c.carril === n)).map(carrilX);
       const x = libres.sort((m, n) => Math.abs(m - p.x) - Math.abs(n - p.x))[0];
       const falta = Math.min(...usados.map((c) => c.s0)) + V_TRAFICO * t - p.s;
       const dir = Math.max(-1, Math.min(1, (x - p.x) * 2));
-      avanzar(p, moto, dir, Math.abs(x - p.x) > 1 && falta < 45, 1 / 60);
+      avanzar(p, moto, dir, Math.abs(x - p.x) > 1 && falta < Math.max(45, (p.v - V_TRAFICO) * 1.6), 1 / 60);
       assert.ok(!choca(p, carros, t), `${moto.nombre}, semilla ${semilla}, ${Math.round(p.s)} m`);
     }
   }
@@ -43,17 +43,17 @@ test('todas las motos pueden terminar la carrera sin chocar', () => {
 function perseguir(moto, semilla, nivel, lento) {
   const p = { ...nuevoPiloto(), v: 40 }, trafico = crearTrafico(semilla), pol = { ...nuevaPolicia(), nivel: nivel - 1 };
   let t = 0, fin = null;
-  pasarRadar(pol, { ...p, s: 1000 }, 999);
-  pol.unidades.forEach((u) => (u.s -= 1000));
+  pasarRadar(pol, { ...p, s: 2000 }, 1999);
+  pol.unidades.forEach((u) => (u.s -= 2000));
   assert.equal(pol.unidades.length, nivel);
   for (; !fin && t < 150; t += 1 / 60) {
     const carros = trafico(p.s, t), delante = carros.filter((c) => c.s0 + V_TRAFICO * t > p.s - 8), fila = Math.min(...delante.map((c) => c.fila)), usados = delante.filter((c) => c.fila === fila);
-    const x = [0, 1, 2].filter((n) => !usados.some((c) => c.carril === n)).map((n) => (n - 1) * 3.5).sort((m, n) => Math.abs(m - p.x) - Math.abs(n - p.x))[0];
+    const x = Array.from({ length: CARRILES }, (_, n) => n).filter((n) => !usados.some((c) => c.carril === n)).map(carrilX).sort((m, n) => Math.abs(m - p.x) - Math.abs(n - p.x))[0];
     const falta = Math.min(...usados.map((c) => c.s0)) + V_TRAFICO * t - p.s;
-    avanzar(p, moto, Math.max(-1, Math.min(1, (x - p.x) * 2)), (Math.abs(x - p.x) > 1 && falta < 45) || p.v > (lento ?? 999), 1 / 60);
+    avanzar(p, moto, Math.max(-1, Math.min(1, (x - p.x) * 2)), (Math.abs(x - p.x) > 1 && falta < Math.max(45, (p.v - V_TRAFICO) * 1.6)) || p.v > (lento ?? 999), 1 / 60);
     fin = pasoPolicia(pol, p, carros, t, moto.vmax, 1 / 60);
     for (const u of pol.unidades) {
-      assert.ok(Number.isFinite(u.s + u.x + u.v) && Math.abs(u.x) < 6.6);
+      assert.ok(Number.isFinite(u.s + u.x + u.v) && Math.abs(u.x) < BORDE + 0.5);
       for (const c of carros) assert.ok(Math.abs(c.x - u.x) > MODELOS[c.modelo].ancho / 2 || Math.abs(c.s0 + V_TRAFICO * t - u.s) > MODELOS[c.modelo].largo / 2, 'patrulla dentro de un carro');
     }
   }
@@ -71,21 +71,21 @@ test('la policía atrapa a quien va lento y se puede escapar yendo rápido', () 
   }
 });
 
-test('el radar solo multa por encima del límite y una vez por kilómetro', () => {
+test('el radar solo multa por encima del límite y una vez cada dos kilómetros', () => {
   const pol = nuevaPolicia();
-  assert.equal(pasarRadar(pol, { s: 900, v: 60 }, 890), null);
-  assert.equal(pasarRadar(pol, { s: 1001, v: 30 }, 999).rapido, false);
+  assert.equal(pasarRadar(pol, { s: 1900, v: 60 }, 1890), null);
+  assert.equal(pasarRadar(pol, { s: 2001, v: 30 }, 1999).rapido, false);
   assert.equal(pol.unidades.length, 0);
-  assert.equal(pasarRadar(pol, { s: 2001, v: 60, x: 0 }, 1999).rapido, true);
+  assert.equal(pasarRadar(pol, { s: 4001, v: 60, x: 0 }, 3999).rapido, true);
   assert.equal(pol.unidades.length, 1);
-  assert.equal(pasarRadar(pol, { s: 2003, v: 60, x: 0 }, 2001), null);
+  assert.equal(pasarRadar(pol, { s: 4003, v: 60, x: 0 }, 4001), null);
 });
 
 test('en una caída, moto y piloto se detienen, dentro de la vía y sin quedar metidos en un carro', () => {
   for (let semilla = 1; semilla <= 200; semilla++) {
     const p = { ...nuevoPiloto(), v: 26 + (semilla % 50) }, trafico = crearTrafico(semilla);
     let t = 0;
-    while (!choca(p, trafico(p.s, t), t)) { p.s += p.v / 90; p.x = ((semilla % 3) - 1) * 3.5; t += 1 / 90; assert.ok(t < 400); }
+    while (!choca(p, trafico(p.s, t), t)) { p.s += p.v / 90; p.x = carrilX(semilla % CARRILES); t += 1 / 90; assert.ok(t < 400); }
     const c = caer(p, semilla % 2 ? 1 : -1);
     for (let i = 0; i < 900; i++) {
       const f = Math.max(0, 1 - c.edad / 2);
@@ -112,7 +112,7 @@ test('frenar no baja de la velocidad mínima', () => {
 test('los datos raros de otros jugadores se descartan o se corrigen', () => {
   assert.equal(leerEstado({ s: 'x', x: 0, v: 1 }), null);
   assert.equal(leerEstado(null), null);
-  assert.equal(leerEstado({ s: 1e9, x: 99, v: 1 }).x, 6.1);
+  assert.equal(leerEstado({ s: 1e9, x: 99, v: 1 }).x, BORDE);
   assert.equal(leerPiloto({ casco: 99, piel: 'x', numero: 46 }).numero, 46);
   assert.deepEqual(leerPiloto({ casco: 99, piel: 'x' }), leerPiloto(null));
   assert.deepEqual(leerJugador({ nombre: ' ', moto: 99 }), { nombre: 'Piloto', moto: 0, escape: 0, piloto: leerPiloto(null), corriendo: false });

@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { balizas, crearPatrulla, devolverCarro, letreroPolicia, pedirCarro } from './carros.js';
 import { lienzo } from './formas.js';
+import { crearGaraje } from './garaje.js';
 import { crearMoto, ponerTablero } from './motos.js';
 import { crearMundo } from './mundo.js';
 import { entrar, hayOnline, limpiarCodigo, MAX_JUGADORES, nuevoCodigo } from './online.js';
 import { sonido } from './sonido.js';
-import { avanzar, BORDE, caer, choca, crearTrafico, ESCAPES, leerPiloto, META, MODELOS, motorDe, MOTOS, nuevaPolicia, nuevoPiloto, pasarRadar, pasoCaida, pasoPolicia, ROPERO, V_MIN, V_TRAFICO } from './reglas.js';
+import { avanzar, BORDE, caer, CARRILES, carrilX, choca, crearTrafico, ESCAPES, leerPiloto, META, MODELOS, motorDe, MOTOS, nuevaPolicia, nuevoPiloto, pasarRadar, pasoCaida, pasoPolicia, ROPERO, V_MIN, V_TRAFICO } from './reglas.js';
 
 const $ = (id) => document.getElementById(id);
 // El navegador puede bloquear el guardado (modo privado); el juego sigue igual.
@@ -26,6 +27,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 const mundo = crearMundo(renderer), { escena, sol } = mundo;
 sol.shadow.mapSize.setScalar(tactil ? 1024 : 2048);
+const garaje = crearGaraje(renderer);
 const camara = new THREE.PerspectiveCamera(60, 1, 0.08, 5000);
 
 // ---------- Calidad: empieza alta y baja sola si el celular no alcanza ----------
@@ -61,7 +63,7 @@ let pol = nuevaPolicia(), mensaje = '', mensajeHasta = 0, detenido = 0;
 const rivales = new Map(), finales = new Map(), visibles = new Map();
 
 function ponerMoto() {
-  if (miMoto) quitar(miMoto.raiz);
+  if (miMoto) { quitar(miMoto.piloto.raiz); quitar(miMoto.raiz); }
   miMoto = crearMoto(MOTOS[elegida], tubo, ropa);
   escena.add(miMoto.raiz);
   const m = MOTOS[elegida];
@@ -471,19 +473,22 @@ function dibujarHud(ahora) {
 }
 
 const mira = new THREE.Vector3();
-let anguloMenu = 0;
+let miraPiloto = 0;
 function moverCamara(ahora, dt) {
   const vertical = innerHeight > innerWidth, w = innerWidth, h = innerHeight;
   const probador = !$('ropero').hidden, adentro = vista === 2 && !caida && (modo === 'corriendo' || modo === 'cuenta');
   miMoto.piloto.soloBrazos(adentro);
   if (modo === 'menu') {
-    // En el menú se ve la moto de tres cuartos por delante; en el ropero, de cerca al piloto dando la vuelta
-    anguloMenu = probador ? 2.5 + Math.sin(ahora / 3000) * 1.5 : 2.2 + Math.sin(ahora / 5200) * 0.75;
-    const a = anguloMenu, d = (vertical ? Math.max(4.6, 2.75 / camara.aspect) : 3.5) * (probador ? 0.66 : 1);
-    camara.position.set(Math.sin(a) * d, probador ? 1.5 : 1.2, Math.cos(a) * d);
-    camara.fov = 42;
+    // Garaje: la moto de tres cuartos y el piloto parado al lado; en el ropero pasa adelante y gira despacio
+    const a = 2.02 + Math.sin(ahora / 6000) * 0.22, d = vertical ? 3.9 : 3.7;
+    const [px, pz] = probador ? [1.15, -0.45] : vertical ? [-0.62, -0.35] : [-0.75, -1.25], hacia = Math.atan2(px - Math.sin(a) * d, pz - Math.cos(a) * d);
+    const giro = probador ? hacia + Math.sin(ahora / 2600) * 1.3 : hacia + 0.25;
+    miMoto.bajar(px, pz, giro);
+    miraPiloto = giroHacia(hacia - giro) * (probador ? 0.6 : 1);
+    camara.position.set(Math.sin(a) * d, probador ? 1.45 : 1.25, Math.cos(a) * d);
+    camara.fov = vertical ? Math.min(78, 2 * Math.atan(0.36 / camara.aspect) * 57.3) : 42;
     camara.setViewOffset(w, h, vertical ? 0 : -w * 0.2, vertical ? h * 0.27 : 0, w, h);
-    mira.set(0, probador ? 1.2 : 0.8, 0);
+    if (probador) mira.set(px, 0.98, pz); else mira.set(vertical ? 0 : -0.15, vertical ? 0.85 : 0.82, vertical ? 0 : -0.3);
   } else if (caida) {
     // La cámara se abre y sigue al piloto
     const f = Math.min(1, 4 * dt);
@@ -494,12 +499,12 @@ function moverCamara(ahora, dt) {
   } else if (adentro) {
     camara.clearViewOffset();
     miMoto.inclina.localToWorld(camara.position.set(0, 1.52, 0.1));
-    const f = 74 + (yo.v / 74) * 16 + (vertical ? 8 : 0);
+    const f = 74 + (yo.v / 93) * 16 + (vertical ? 8 : 0);
     camara.fov += (f - camara.fov) * Math.min(1, 5 * dt);
-    camara.position.y += (Math.random() - 0.5) * 0.004 * (yo.v / 74) ** 2;
+    camara.position.y += (Math.random() - 0.5) * 0.004 * (yo.v / 93) ** 2;
     mira.set(camara.position.x + yo.vx * 0.12, 0.25, -6);
   } else {
-    const rapidez = yo.v / 74, tiembla = modo === 'corriendo' ? rapidez ** 3 * 0.012 : 0;
+    const rapidez = yo.v / 93, tiembla = modo === 'corriendo' ? rapidez ** 3 * 0.012 : 0;
     const cerca = vista === 1;
     camara.position.set(yo.x * (cerca ? 0.95 : 0.88) + (Math.random() - 0.5) * tiembla, (cerca ? 1.45 : 1.85) - rapidez * 0.25 + (Math.random() - 0.5) * tiembla, (cerca ? 2.7 : 3.9) + rapidez * 0.5);
     camara.fov += ((vertical ? 66 : 52) + rapidez * 20 - camara.fov) * Math.min(1, 5 * dt);
@@ -520,7 +525,7 @@ function sonar(dt) {
 }
 
 // La cabeza sigue a la cámara hasta donde da el cuello
-const giroHacia = (a) => Math.max(-1, Math.min(1, Math.atan2(Math.sin(a - Math.PI), Math.cos(a - Math.PI))));
+const giroHacia = (a) => Math.max(-1, Math.min(1, Math.atan2(Math.sin(a), Math.cos(a))));
 
 let antes = performance.now();
 function cuadro(ahora) {
@@ -528,8 +533,10 @@ function cuadro(ahora) {
   antes = ahora;
   medir(real);
   simular(dt);
-  dibujarTrafico();
-  if (caida) { miMoto.dibujarCaida(caida, yo.s, dt); dibujarChispas(dt); } else { const parado = modo === 'menu' || (modo === 'cuenta' && cuenta > 0.4); miMoto.mover(dt, yo.v, yo.vx, { freno: modo === 'corriendo' && mando().freno, quieto: parado || (modo === 'detenido' && yo.v < 1), mirar: modo === 'menu' ? giroHacia(anguloMenu) : 0 }); miMoto.raiz.position.x = yo.x; }
+  const lugar = modo === 'menu' ? garaje : escena;
+  if (miMoto.raiz.parent !== lugar) { if (!caida) miMoto.levantar(); lugar.add(miMoto.raiz); }
+  dibujarTrafico(); dibujarContrarios();
+  if (caida) { miMoto.dibujarCaida(caida, yo.s, dt); dibujarChispas(dt); } else { const parado = modo === 'menu' || (modo === 'cuenta' && cuenta > 0.4); miMoto.mover(dt, yo.v, yo.vx, { freno: modo === 'corriendo' && mando().freno, quieto: parado || (modo === 'detenido' && yo.v < 1), mirar: modo === 'menu' ? miraPiloto : 0, dePie: modo === 'menu' }); miMoto.raiz.position.x = yo.x; }
   dibujarPolicia(dt, ahora);
   sonar(dt);
   miMoto.raiz.visible = !yo.inmune || Math.floor(ahora / 120) % 2 === 0;
@@ -545,9 +552,20 @@ function cuadro(ahora) {
   mundo.actualizar(yo.s, Math.max(0, yo.s - sAntes), !!sala);
   moverCamara(ahora, dt);
   if (!$('hud').hidden) dibujarHud(ahora);
-  renderer.render(escena, camara);
+  renderer.toneMappingExposure = modo === 'menu' ? 1 : 0.78;
+  renderer.render(lugar, camara);
   if (pol.unidades.length && !$('hud').hidden) dibujarEspejo();
   requestAnimationFrame(cuadro);
+}
+
+// Carros que vienen por la otra calzada: solo adorno, no se puede chocar con ellos
+const contrarios = Array.from({ length: 11 }, (_, i) => ({ modelo: [0, 1, 0, 2, 1, 0, 3, 1, 2, 0, 0][i], color: i % 5, x: -21.4 + carrilX((i * 3) % CARRILES), z: i * 64 + (i * 37) % 30 }));
+function dibujarContrarios() {
+  for (const c of contrarios) {
+    if (!c.g) { c.g = pedirCarro(c); c.g.rotation.y = Math.PI; escena.add(c.g); }
+    c.g.position.set(c.x, 0, ((c.z + yo.s + V_TRAFICO * t) % 704) - 620);
+    c.g.visible = !caida || Math.abs(c.g.position.z) > 12;
+  }
 }
 
 // ---------- Arranque ----------
@@ -575,4 +593,4 @@ setTimeout(() => {
 }, 30);
 
 // Para pruebas desde la consola
-globalThis.juego = { info: () => ({ modo, t, ...yo, caida, pol, fps: cuadros / lento, nitidez, sombras: sol.castShadow, dibujos: renderer.info.render.calls, triangulos: renderer.info.render.triangles, carros: modo === 'corriendo' ? trafico(yo.s, t) : [], finales: [...finales], rivales: [...rivales].map(([id, v]) => [id, v.s, v.x]) }) };
+globalThis.juego = { escena, ir: (s) => { yo.s = s; }, info: () => ({ modo, t, ...yo, caida, pol, fps: cuadros / lento, nitidez, sombras: sol.castShadow, dibujos: renderer.info.render.calls, triangulos: renderer.info.render.triangles, carros: modo === 'corriendo' ? trafico(yo.s, t) : [], finales: [...finales], rivales: [...rivales].map(([id, v]) => [id, v.s, v.x]) }) };

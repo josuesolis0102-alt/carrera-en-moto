@@ -41,6 +41,7 @@ Cada cambio en `main` se publica solo en GitHub Pages (`.github/workflows/public
 | `src/sonido.js` | Motor, escapes y golpes |
 | `src/online.js` | Salas en vivo |
 | `src/piloto.js` | El piloto: cara, ropa a elección y movimiento |
+| `src/garaje.js` | El garaje del menú |
 | `src/juego.js`, `src/index.html` | Controles, cámara y pantallas |
 | `public/` | Ícono y modo sin internet |
 | `version-1.html` | La primera versión, en 2D |

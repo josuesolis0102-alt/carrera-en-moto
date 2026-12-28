@@ -62,6 +62,12 @@
   @media (hover: hover) and (pointer: fine) { #freno { display: none; } }
   #aviso { position: absolute; left: 0; right: 0; top: 24%; text-align: center; font-weight: 800; font-size: 34px; }
   #aviso.cuenta { font-size: 130px; line-height: 1; }
+  #poli { position: absolute; left: 50%; transform: translateX(-50%); width: min(62vw, 380px); text-align: center; font-size: 17px; line-height: 1.2; }
+  #atrapado { height: 6px; margin-top: 5px; background: #0008; } #atrapado i { display: block; height: 100%; background: #ff3b30; transform-origin: left; }
+  .persecucion #aviso { top: 44%; }
+  #flash { position: fixed; inset: 0; z-index: 2; background: #fff; opacity: 0; pointer-events: none; } #flash.on { animation: flash .35s ease-out; }
+  @keyframes flash { from { opacity: .85; } to { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { #flash.on { animation: none; } }
   #cargando { position: fixed; inset: 0; z-index: 3; display: grid; place-items: center; background: var(--tinta); font-size: 22px; padding: 24px; text-align: center; }
 </style>
 </head>
@@ -71,6 +77,7 @@
 <div id="hud" hidden>
   <div id="arriba"><div><span id="avance"></span><small id="detalle"></small><ol id="puestos"></ol></div><div class="arribaDer"><button id="vista">Cámara</button><button id="salir">Salir</button></div></div>
   <div id="aviso" aria-live="assertive"></div>
+  <div id="poli" hidden><b id="poliTexto"></b><div id="atrapado"><i></i></div></div>
   <button id="freno">Freno</button>
   <div id="tablero"><div id="kmh">0</div><span>km/h, marcha <b id="marcha">1</b></span><div id="rpm"><i></i></div></div>
 </div>
@@ -111,6 +118,7 @@
   <div class="fila"><button id="otra" class="fuerte">Jugar otra vez</button><button id="alMenu">Cambiar moto</button></div>
 </section>
 
+<div id="flash"></div>
 <div id="cargando">Preparando las motos…</div>
 <script>/*JUEGO*/</script>
 </body>

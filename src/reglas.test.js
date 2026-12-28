@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { avanzar, BORDE, caer, choca, crearTrafico, leerEstado, leerJugador, leerPiloto, META, MODELOS, MOTOS, nuevoPiloto, pasoCaida, V_MIN, V_TRAFICO } from './reglas.js';
+import { avanzar, BORDE, caer, choca, crearTrafico, leerEstado, leerJugador, leerPiloto, META, MODELOS, MOTOS, nuevaPolicia, nuevoPiloto, pasarRadar, pasoCaida, pasoPolicia, V_MIN, V_TRAFICO } from './reglas.js';
 
 test('misma semilla, mismo tráfico, aunque los jugadores vayan a distinto ritmo', () => {
   const a = crearTrafico(7), b = crearTrafico(7), vistosA = new Map(), vistosB = new Map();
@@ -37,6 +37,48 @@ test('todas las motos pueden terminar la carrera sin chocar', () => {
       assert.ok(!choca(p, carros, t), `${moto.nombre}, semilla ${semilla}, ${Math.round(p.s)} m`);
     }
   }
+});
+
+// Piloto automático: busca el carril libre y frena si no alcanza. lento = no pasa de esa velocidad
+function perseguir(moto, semilla, nivel, lento) {
+  const p = { ...nuevoPiloto(), v: 40 }, trafico = crearTrafico(semilla), pol = { ...nuevaPolicia(), nivel: nivel - 1 };
+  let t = 0, fin = null;
+  pasarRadar(pol, { ...p, s: 1000 }, 999);
+  pol.unidades.forEach((u) => (u.s -= 1000));
+  assert.equal(pol.unidades.length, nivel);
+  for (; !fin && t < 150; t += 1 / 60) {
+    const carros = trafico(p.s, t), delante = carros.filter((c) => c.s0 + V_TRAFICO * t > p.s - 8), fila = Math.min(...delante.map((c) => c.fila)), usados = delante.filter((c) => c.fila === fila);
+    const x = [0, 1, 2].filter((n) => !usados.some((c) => c.carril === n)).map((n) => (n - 1) * 3.5).sort((m, n) => Math.abs(m - p.x) - Math.abs(n - p.x))[0];
+    const falta = Math.min(...usados.map((c) => c.s0)) + V_TRAFICO * t - p.s;
+    avanzar(p, moto, Math.max(-1, Math.min(1, (x - p.x) * 2)), (Math.abs(x - p.x) > 1 && falta < 45) || p.v > (lento ?? 999), 1 / 60);
+    fin = pasoPolicia(pol, p, carros, t, moto.vmax, 1 / 60);
+    for (const u of pol.unidades) {
+      assert.ok(Number.isFinite(u.s + u.x + u.v) && Math.abs(u.x) < 6.6);
+      for (const c of carros) assert.ok(Math.abs(c.x - u.x) > MODELOS[c.modelo].ancho / 2 || Math.abs(c.s0 + V_TRAFICO * t - u.s) > MODELOS[c.modelo].largo / 2, 'patrulla dentro de un carro');
+    }
+  }
+  return fin;
+}
+
+test('la policía atrapa a quien va lento y se puede escapar yendo rápido', () => {
+  for (let nivel = 1; nivel <= 3; nivel++) {
+    let escapa = 0;
+    for (let semilla = 1; semilla <= 12; semilla++) {
+      assert.equal(perseguir(MOTOS[0], semilla, nivel, 27), 'atrapado');
+      if (perseguir(MOTOS[0], semilla, nivel) === 'escapaste') escapa++;
+    }
+    assert.ok(escapa >= 7, `nivel ${nivel}: solo escapa ${escapa} de 12`);
+  }
+});
+
+test('el radar solo multa por encima del límite y una vez por kilómetro', () => {
+  const pol = nuevaPolicia();
+  assert.equal(pasarRadar(pol, { s: 900, v: 60 }, 890), null);
+  assert.equal(pasarRadar(pol, { s: 1001, v: 30 }, 999).rapido, false);
+  assert.equal(pol.unidades.length, 0);
+  assert.equal(pasarRadar(pol, { s: 2001, v: 60, x: 0 }, 1999).rapido, true);
+  assert.equal(pol.unidades.length, 1);
+  assert.equal(pasarRadar(pol, { s: 2003, v: 60, x: 0 }, 2001), null);
 });
 
 test('en una caída, moto y piloto se detienen, dentro de la vía y sin quedar metidos en un carro', () => {

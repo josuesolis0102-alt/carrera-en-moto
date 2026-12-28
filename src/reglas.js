@@ -153,3 +153,59 @@ export function leerJugador(d) {
     corriendo: d?.corriendo === true,
   };
 }
+
+// ---------- Radares y policía (solo jugando solo) ----------
+export const LIMITE_KMH = 120, CADA_RADAR = 1000;
+const PATRULLAS = [['moto'], ['moto', 'carro'], ['moto', 'carro', 'moto']];
+export const nuevaPolicia = () => ({ nivel: 0, unidades: [], resta: 0, atrapado: 0, escapes: 0 });
+
+// Al cruzar un radar devuelve la velocidad medida; si vas rápido empieza (o empeora) la persecución
+export function pasarRadar(pol, p, sAntes) {
+  const n = Math.floor(p.s / CADA_RADAR);
+  if (n < 1 || n === Math.floor(sAntes / CADA_RADAR)) return null;
+  const kmh = Math.round(p.v * 3.6), rapido = kmh > LIMITE_KMH;
+  if (rapido) {
+    pol.nivel = Math.min(3, pol.nivel + 1);
+    pol.resta = 20 + pol.nivel * 5;
+    PATRULLAS[pol.nivel - 1].forEach((tipo, i) => {
+      pol.unidades[i] ??= { tipo, s: p.s - 65 - i * 16, x: (i - 1) * CARRIL, v: p.v, vx: 0, lado: i % 2 ? 1 : -1 };
+    });
+  }
+  return { kmh, rapido };
+}
+
+// Devuelve 'atrapado', 'escapaste' o null
+export function pasoPolicia(pol, p, carros, t, vmax, dt) {
+  if (!pol.unidades.length) return null;
+  let cerca = false, menor = Infinity;
+  const tope = vmax * (0.93 + pol.nivel * 0.015); // a fondo te alejas de a poco; si frenas, te alcanzan
+  pol.unidades.forEach((u, i) => {
+    const moto = u.tipo === 'moto', ancho = moto ? 0.45 : 0.95, medio = moto ? 1.1 : 2.3;
+    const dif = p.s - 1.5 - i * 4 - u.s;
+    let v = Math.min(tope, Math.max(0, p.v + Math.max(-12, Math.min(10, dif * 0.22))));
+    // Se te pone al lado cuando te alcanza; antes, busca el hueco entre los carros
+    let x = dif < 25 ? Math.max(-5.2, Math.min(5.2, p.x + u.lado * (moto ? 1.5 : 2.3))) : u.x;
+    const delante = carros.map((c) => ({ x: c.x, m: MODELOS[c.modelo], ds: c.s0 + V_TRAFICO * t - u.s }))
+      .filter((c) => c.ds > -c.m.largo / 2 - medio - 1 && c.ds < 18 + Math.max(0, u.v - V_TRAFICO) * 1.7);
+    const tapa = (q) => delante.some((c) => Math.abs(c.x - q) < c.m.ancho / 2 + ancho + 0.25);
+    if (tapa(x)) x = [-CARRIL, 0, CARRIL].filter((q) => !tapa(q)).sort((a, b) => Math.abs(a - u.x) - Math.abs(b - u.x))[0] ?? u.x;
+    for (const c of delante) if (c.ds > 0 && Math.abs(c.x - u.x) < c.m.ancho / 2 + ancho) v = Math.min(v, V_TRAFICO - 1 + Math.max(0, c.ds - c.m.largo / 2 - medio - 3) * 1.1);
+    u.v += Math.max(-20 * dt, Math.min(9 * dt, v - u.v));
+    u.vx += (Math.max(-7, Math.min(7, (x - u.x) * 2.6)) - u.vx) * Math.min(1, 8 * dt);
+    u.x += u.vx * dt; u.s += Math.max(0, u.v) * dt;
+    for (const c of carros) { // nunca atraviesa un carro
+      const m = MODELOS[c.modelo], ds = c.s0 + V_TRAFICO * t - u.s, dx = c.x - u.x, px = m.ancho / 2 + ancho - Math.abs(dx), ps = m.largo / 2 + medio - Math.abs(ds);
+      if (px <= 0 || ps <= 0) continue;
+      if (px < ps) { u.x -= Math.sign(dx) * px; u.vx = 0; } else { u.s -= Math.sign(ds) * ps; u.v = Math.min(u.v, V_TRAFICO); }
+    }
+    const atras = p.s - u.s;
+    menor = Math.min(menor, atras);
+    if (atras < 7 && atras > -5 && Math.abs(p.x - u.x) < 3) cerca = true;
+  });
+  pol.distancia = Math.max(0, menor);
+  pol.atrapado = Math.max(0, Math.min(1, pol.atrapado + (cerca ? dt / 2.4 : -dt / 2)));
+  if (menor > 25) pol.resta -= dt;
+  if (pol.atrapado >= 1) return 'atrapado';
+  if (pol.resta <= 0) { pol.unidades = []; pol.atrapado = 0; pol.escapes++; return 'escapaste'; }
+  return null;
+}

@@ -1,8 +1,9 @@
 // Cielo, luz, carretera y paisaje. La moto se queda en z = 0 y el mundo pasa por debajo.
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
-import { caja, lienzo, mat } from './formas.js';
-import { azar, curva, META } from './reglas.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { caja, cilindro, lienzo, mat } from './formas.js';
+import { azar, CADA_RADAR, curva, LIMITE_KMH, META } from './reglas.js';
 
 // Las curvas se hacen al dibujar: cada vértice se corre según lo lejos que está de la cámara.
 const dobla = { value: new THREE.Vector2() };
@@ -223,23 +224,60 @@ export function crearMundo(renderer) {
     m.receiveShadow = true;
     pasa.add(m);
   }
-  const plantar = (geo, material, lista, sombra) => {
-    const n = lista.length * 5, m = new THREE.InstancedMesh(geo, material, n), o = new THREE.Object3D();
-    lista.forEach((it, i) => { for (let k = 0; k < 5; k++) {
-      o.position.set(it.x, it.y, it.z + 2 * P - k * P); o.rotation.set(0, it.a ?? 0, 0); o.scale.setScalar(it.e ?? 1); o.updateMatrix();
-      m.setMatrixAt(i * 5 + k, o.matrix);
-    } });
-    m.frustumCulled = false; m.castShadow = sombra;
-    pasa.add(m);
+  // Cinco fichas de 240 m; cada una muestra la zona que le toca según los kilómetros recorridos
+  const fichas = Array.from({ length: 5 }, () => {
+    const g = new THREE.Group(), zonas = Array.from({ length: 4 }, () => new THREE.Group());
+    g.add(...zonas); escena.add(g);
+    return { g, zonas };
+  });
+  const plantar = (geo, material, lista, sombra, zona = -1) => {
+    const o = new THREE.Object3D(), matrices = lista.map((it) => {
+      o.position.set(it.x, it.y, it.z); o.rotation.set(0, it.a ?? 0, 0);
+      if (it.t) o.scale.set(...it.t); else o.scale.setScalar(it.e ?? 1);
+      o.updateMatrix();
+      return o.matrix.clone();
+    });
+    for (const f of fichas) {
+      const m = new THREE.InstancedMesh(geo, material, lista.length);
+      matrices.forEach((x, i) => m.setMatrixAt(i, x));
+      m.frustumCulled = false; m.castShadow = sombra; m.receiveShadow = !!sombra && zona === 2;
+      (zona < 0 ? f.g : f.zonas[zona]).add(m);
+    }
   };
   const bosque = (n, min, max) => Array.from({ length: n }, () => {
     const x = (r() < 0.5 ? -1 : 1) * (min + r() ** 1.6 * (max - min)), z = -r() * P;
     return { x, z, y: alto(x, z) - 0.2, a: r() * 6, e: 0.75 + r() * 0.75 };
   });
-  plantar(...pino(), bosque(46, 14, 110), true);
-  plantar(...eucalipto(), bosque(36, 12.5, 90), true);
-  plantar(...matorral(), bosque(70, 9, 45), true);
-  plantar(...yerba(), bosque(420, 7.3, 26), false);
+  const P1 = pino(), P2 = eucalipto(), P3 = matorral(), P4 = yerba();
+  // 0 campo
+  plantar(...P1, bosque(46, 14, 110), true, 0); plantar(...P2, bosque(36, 12.5, 90), true, 0);
+  plantar(...P3, bosque(70, 9, 45), true, 0); plantar(...P4, bosque(420, 7.3, 26), false, 0);
+  // 1 bosque cerrado
+  plantar(...P1, bosque(150, 10.5, 95), true, 1); plantar(...P2, bosque(30, 11, 60), true, 1); plantar(...P3, bosque(90, 8.6, 30), true, 1); plantar(...P4, bosque(200, 7.3, 16), false, 1);
+  // 2 ciudad en la ladera
+  for (const [muro, vidrio, filas, cols, n] of [['#c9b79c', '#2c3c48', 9, 6, 9], ['#a8adb0', '#25323c', 14, 8, 8], ['#b5644a', '#33414b', 5, 5, 12], ['#dfe0dc', '#3b5263', 7, 7, 9]]) {
+    const fachada = textura(lienzo(256, 512, (c) => {
+      c.fillStyle = muro; c.fillRect(0, 0, 256, 512);
+      grano(c, 256, 512, 5000, ['rgba(255,255,255,.08)', 'rgba(0,0,0,.09)'], 4);
+      const w = 256 / cols, h = 512 / filas;
+      for (let i = 0; i < cols; i++) for (let j = 0; j < filas; j++) {
+        c.fillStyle = 'rgba(0,0,0,.3)'; c.fillRect(i * w + w * 0.18, j * h + h * 0.2, w * 0.68, h * 0.6);
+        c.fillStyle = r() < 0.12 ? '#ffe2a0' : r() < 0.3 ? '#7f9bab' : vidrio; c.fillRect(i * w + w * 0.22, j * h + h * 0.24, w * 0.6, h * 0.5);
+        c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(i * w + w * 0.18, j * h + h * 0.78, w * 0.68, h * 0.05);
+      }
+    }), 1, 1), lado = mat('#ffffff', 0.75, 0.05, { map: fachada }), techo = mat('#77716a', 0.95);
+    plantar(caja(1, 1, 1).translate(0, 0.5, 0), [lado, lado, techo, techo, lado, lado], Array.from({ length: n }, () => {
+      const x = (r() < 0.5 ? -1 : 1) * (21 + r() ** 1.3 * 75), z = -r() * P;
+      return { x, z, y: alto(x, z) - 4, a: (r() - 0.5) * 0.3, t: [8 + r() * 6, filas * (2.6 + r() * 0.8) + 4, 9 + r() * 8] };
+    }), true, 2);
+  }
+  plantar(...P2, bosque(14, 11, 30), true, 2); plantar(...P3, bosque(26, 8.8, 18), true, 2);
+  // 3 páramo: pajonal y piedras
+  plantar(...P4, bosque(620, 7.3, 60), false, 3); plantar(...P3, bosque(24, 9, 70), true, 3);
+  const piedra = new THREE.IcosahedronGeometry(1, 2), pp = piedra.attributes.position;
+  for (let i = 0; i < pp.count; i++) { const [x, y, z] = [pp.getX(i), pp.getY(i), pp.getZ(i)], k = 1 + 0.16 * Math.sin(x * 4 + y * 3) + 0.12 * Math.sin(z * 6 - y * 5); pp.setXYZ(i, x * k * 1.2, y * k * 0.7, z * k); }
+  piedra.computeVertexNormals();
+  plantar(piedra, mat('#85807a', 0.95), bosque(60, 9.5, 80).map((b) => ({ ...b, e: 0.3 + r() ** 3 * 2.4 })), true, 3);
 
   const galvanizado = mat('#a3a7a9', 0.62, 0.35);
   const largoB = LEJOS + DETRAS;
@@ -252,6 +290,26 @@ export function crearMundo(renderer) {
   const postes = [];
   for (let z = 0; z < P; z += 4) for (const l of [-1, 1]) postes.push({ x: l * 6.88, y: 0.35, z: -z });
   plantar(caja(0.1, 0.85, 0.14), galvanizado, postes, true);
+  // Postes de luz en la ciudad
+  const farola = mergeGeometries([cilindro(0.07, 8, 10, 0.11).translate(0, 4, 0), caja(2.4, 0.09, 0.09).translate(-1.1, 7.95, 0), caja(0.7, 0.1, 0.24).translate(-2.3, 7.9, 0)]);
+  plantar(farola, galvanizado, [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ x: i % 2 ? 7.6 : -7.6, y: 0, z: -15 - i * 30, a: i % 2 ? 0 : Math.PI })), true, 2);
+
+  // Radar: brazo con cámara sobre la vía, y un aviso 300 m antes
+  const letrero = (dibujo, w, h) => new THREE.Mesh(caja(w, h, 0.06), mat('#ffffff', 0.5, 0, { map: textura(lienzo(256, Math.round((256 * h) / w), dibujo), 1, 1) }));
+  const limite = (c, cx, cy, q) => {
+    c.fillStyle = '#fff'; c.beginPath(); c.arc(cx, cy, q, 0, 7); c.fill();
+    c.lineWidth = q * 0.24; c.strokeStyle = '#c9181e'; c.beginPath(); c.arc(cx, cy, q * 0.86, 0, 7); c.stroke();
+    c.fillStyle = '#111'; c.font = `900 ${q * 0.78}px "Arial Narrow", system-ui, sans-serif`; c.textAlign = 'center'; c.fillText(LIMITE_KMH, cx, cy + q * 0.28);
+  };
+  const portico = new THREE.Group(), avisoRadar = new THREE.Group(), oscuro = mat('#1c1f22', 0.5, 0.4);
+  portico.add(new THREE.Mesh(mergeGeometries([cilindro(0.13, 6.6, 14, 0.17).translate(7.5, 3.3, 0), caja(9, 0.2, 0.2).translate(3.1, 6.4, 0)]), galvanizado));
+  portico.add(new THREE.Mesh(mergeGeometries([-1, 1, 3.4, -3.4].map((x) => caja(0.42, 0.36, 0.6).translate(x === -1 || x === 1 ? x * 0.35 : x, 6.05, 0.05))), oscuro));
+  const cartelRadar = letrero((c) => { c.fillStyle = '#12539c'; c.fillRect(0, 0, 256, 128); limite(c, 60, 64, 48); c.fillStyle = '#fff'; c.font = '900 44px "Arial Narrow", system-ui, sans-serif'; c.textAlign = 'left'; c.fillText('RADAR', 120, 80); }, 2.8, 1.4);
+  cartelRadar.position.set(5.2, 7.3, 0.12); portico.add(cartelRadar);
+  avisoRadar.add(new THREE.Mesh(cilindro(0.06, 3.4, 10).translate(7.7, 1.7, 0), galvanizado));
+  const cartelAviso = letrero((c) => { c.fillStyle = '#12539c'; c.fillRect(0, 0, 256, 320); limite(c, 128, 108, 88); c.fillStyle = '#fff'; c.font = '900 50px "Arial Narrow", system-ui, sans-serif'; c.textAlign = 'center'; c.fillText('RADAR', 128, 246); c.fillText('300 m', 128, 298); }, 1.5, 1.875);
+  cartelAviso.position.set(7.7, 3.6, 0.08); avisoRadar.add(cartelAviso);
+  escena.add(portico, avisoRadar);
 
   const meta = new THREE.Group(), blanco = mat('#eef0f1', 0.6), cartel = textura(lienzo(1024, 128, (c) => {
     for (let i = 0; i < 32; i++) for (let j = 0; j < 4; j++) { c.fillStyle = (i + j) % 2 ? '#111' : '#f4f4f4'; c.fillRect(i * 32, j * 32, 32, 32); }
@@ -265,18 +323,29 @@ export function crearMundo(renderer) {
 
   const cordillera = montanas();
   escena.add(cordillera);
-  let rumbo = 0;
+  let rumbo = 0, kAhora = 0;
 
   return {
     escena, sol,
+    doblarAtras(si) { dobla.value.x = Math.abs(dobla.value.x) * Math.sign(kAhora) * (si ? -1 : 1); },
     actualizar(s, avance, conMeta) {
       const k = curva(s);
+      kAhora = k;
       rumbo += k * avance;
       cordillera.rotation.y = rumbo;
       dobla.value.set(k, Math.sin(s / 340) / 5200);
       tex.map.offset.y = (s / 12) % 1;
       tex.bumpMap.offset.y = (s / 2) % 1;
       pasa.position.z = s % P;
+      const base = Math.floor(s / P);
+      fichas.forEach((f, i) => {
+        f.g.position.z = (s % P) + (2 - i) * P;
+        const z = Math.floor(Math.max(0, base + i - 2) / 5) % 4; // cambia de zona cada 1,2 km
+        f.zonas.forEach((q, n) => { q.visible = n === z; });
+      });
+      const radar = Math.max(1, Math.ceil((s - 30) / CADA_RADAR)) * CADA_RADAR;
+      portico.position.z = s - radar; avisoRadar.position.z = s - radar + 300;
+      portico.visible = !conMeta && radar - s < 620; avisoRadar.visible = !conMeta && radar - s - 300 < 620 && radar - s - 300 > -30;
       meta.visible = conMeta && s > META - 600 && s < META + 20;
       meta.position.z = s - META;
       u.time.value = performance.now() / 1000;

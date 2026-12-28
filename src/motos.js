@@ -183,7 +183,7 @@ function chasis(m, col, det, tipo) {
         a.poner(col, caja(0.15, 0.012, 0.13), [x * 0.3, 0.7, -0.62], [0.12, x * -0.35, x * -0.3]);
         m.franjas.forEach((f, i) => a.poner(franja(f), caja(0.15, 0.004, 0.03), [x * (0.3 + i * 0.008), 0.708 - i * 0.003, -0.655 + i * 0.034], [0.12, x * -0.35, x * -0.3]));
       }
-      if (m.franjas) a.poner(letrero('RR'), new THREE.PlaneGeometry(0.27, 0.15), [x * 0.2635, 0.79, -0.37], [0, (x * Math.PI) / 2, 0]);
+      if (m.franjas && !m.sinLetras) a.poner(letrero('RR'), new THREE.PlaneGeometry(0.27, 0.15), [x * 0.2635, 0.79, -0.37], [0, (x * Math.PI) / 2, 0]);
     }
     a.poner(parabrisas, cuerpo([{ z: -0.78, b: 0.95, t: 1.0, w: 0.11 }, { z: -0.64, b: 1.0, t: 1.12, w: 0.155, k: 0.3 }, { z: -0.5, b: 1.02, t: 1.19, w: 0.15, k: 0.4 }]));
   } else {

@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { devolverCarro, pedirCarro } from './carros.js';
+import { balizas, crearPatrulla, devolverCarro, letreroPolicia, pedirCarro } from './carros.js';
 import { lienzo } from './formas.js';
 import { crearMoto, ponerTablero } from './motos.js';
 import { crearMundo } from './mundo.js';
 import { entrar, hayOnline, limpiarCodigo, MAX_JUGADORES, nuevoCodigo } from './online.js';
 import { sonido } from './sonido.js';
-import { avanzar, BORDE, caer, choca, crearTrafico, ESCAPES, leerPiloto, META, MODELOS, motorDe, MOTOS, nuevoPiloto, pasoCaida, ROPERO, V_MIN, V_TRAFICO } from './reglas.js';
+import { avanzar, BORDE, caer, choca, crearTrafico, ESCAPES, leerPiloto, META, MODELOS, motorDe, MOTOS, nuevaPolicia, nuevoPiloto, pasarRadar, pasoCaida, pasoPolicia, ROPERO, V_MIN, V_TRAFICO } from './reglas.js';
 
 const $ = (id) => document.getElementById(id);
 // El navegador puede bloquear el guardado (modo privado); el juego sigue igual.
@@ -50,13 +50,14 @@ function medir(dt) {
 }
 
 // ---------- Estado ----------
-let modo = 'menu'; // menu | cuenta | corriendo | caida (solo) | fin (en línea)
+let modo = 'menu'; // menu | cuenta | corriendo | caida o detenido (solo) | fin (en línea)
 let elegida = MOTOS[Number(leer('moto'))] ? Number(leer('moto')) : 0;
 let tubo = ESCAPES[Number(leer('escape'))] ? Number(leer('escape')) : 0, caida = null;
 let ropa = leerPiloto((() => { try { return JSON.parse(leer('piloto')); } catch { return null; } })());
 let vista = Number(leer('vista')) % 3 || 0; // 0 de atrás, 1 cerca, 2 desde el casco
 let yo = nuevoPiloto(), miMoto, trafico, t = 0, cuenta = 0, inicio = 0, record = Number(leer('record')) || 0, ultimoEnvio = 0;
 let sala = null, codigo = '', jugadores = new Map(), conectado = false;
+let pol = nuevaPolicia(), mensaje = '', mensajeHasta = 0, detenido = 0;
 const rivales = new Map(), finales = new Map(), visibles = new Map();
 
 function ponerMoto() {
@@ -86,6 +87,7 @@ function limpiarTrafico() {
 }
 
 function irAlMenu() {
+  pol = nuevaPolicia(); mensajeHasta = 0;
   levantar(); sonido.callar();
   modo = 'menu'; yo = nuevoPiloto(); limpiarTrafico();
   mostrar('menu');
@@ -127,9 +129,58 @@ function levantar() {
   miMoto.levantar();
 }
 const reintentar = () => largar(semilla(), true);
+const edadFin = () => (modo === 'caida' ? caida.edad : modo === 'detenido' ? detenido : 0); // segundos desde que terminó la partida
+const decir = (texto, seg = 2.2) => { mensaje = texto; mensajeHasta = performance.now() + seg * 1000; };
+
+// ---------- Policía ----------
+const UNIFORME = leerPiloto({ casco: 0, diseno: 1, casco2: 7, visor: 1, ropa: 0, ropaColor: 7, detalle: 4, abajo: 0, abajoColor: 1, numero: 1 });
+let patrullas = [];
+function crearPatrullas() {
+  patrullas = ['aventura', null, 'deportiva'].map((estilo) => {
+    if (!estilo) return crearPatrulla();
+    const moto = crearMoto({ estilo, pintura: '#f3f5f6', acento: '#1746b8', aro: '#1b1e20', horquilla: '#c79a45', aletas: estilo === 'deportiva', franjas: estilo === 'deportiva' ? ['#1746b8', '#f2b705', '#1746b8'] : undefined, sinLetras: true }, 0, UNIFORME);
+    const adv = estilo === 'aventura', luces = balizas([[-0.2, adv ? 1.06 : 0.98, -0.66, true, 0.07], [0.2, adv ? 1.06 : 0.98, -0.66, false, 0.07], [-0.12, 1.03, 0.82, false, 0.07], [0.12, 1.03, 0.82, true, 0.07]]);
+    for (const x of [-1, 1]) { const l = letreroPolicia(adv ? 0.38 : 0.34, 0.1); l.position.set(x * (adv ? 0.437 : 0.268), adv ? 0.66 : 0.77, adv ? 0.62 : -0.36); l.rotation.y = (x * Math.PI) / 2; moto.inclina.add(l); }
+    moto.inclina.add(luces.g);
+    return { raiz: moto.raiz, luces, moto };
+  });
+  for (const p of patrullas) { p.raiz.visible = false; escena.add(p.raiz); }
+}
+function dibujarPolicia(dt, ahora) {
+  patrullas.forEach((p, i) => {
+    const u = pol.unidades[i];
+    p.raiz.visible = !!u && u.s > yo.s - 200;
+    if (!p.raiz.visible) return;
+    p.raiz.position.set(u.x, 0, yo.s - u.s);
+    if (p.moto) p.moto.mover(dt, u.v, u.vx, { quieto: u.v < 1 }); else p.raiz.rotation.y = -u.vx * 0.03;
+    p.luces.parpadear(ahora / 1000 + i * 0.13);
+  });
+  sonido.sirena(pol.unidades.length && modo !== 'menu' ? Math.max(0.15, 1 - pol.distancia / 110) : 0);
+}
+// Retrovisor: se dibuja lo de atrás en una textura y se muestra al revés, como un espejo
+const espejo = new THREE.WebGLRenderTarget(512, 160), camAtras = new THREE.PerspectiveCamera(34, 512 / 160, 0.3, 900), plano = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1), escEspejo = new THREE.Scene();
+const marco = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#0b0d0f', toneMapped: false, depthTest: false }));
+const vidrio = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: espejo.texture, depthTest: false }));
+vidrio.geometry.attributes.uv.array.set([1, 1, 0, 1, 1, 0, 0, 0]);
+marco.material.userData.recto = vidrio.material.userData.recto = true;
+vidrio.renderOrder = 1; escEspejo.add(marco, vidrio);
+function dibujarEspejo() {
+  camAtras.position.set(yo.x, 1.7, 1.3); camAtras.lookAt(yo.x, 1.1, 30);
+  mundo.doblarAtras(true);
+  const sombra = renderer.shadowMap.autoUpdate;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.setRenderTarget(espejo); renderer.render(escena, camAtras); renderer.setRenderTarget(null);
+  renderer.shadowMap.autoUpdate = sombra;
+  mundo.doblarAtras(false);
+  const w = Math.min(innerWidth * 0.62, 380), h = w * 0.3125, x = innerWidth / 2, y = innerHeight - 66 - h / 2;
+  plano.right = innerWidth; plano.top = innerHeight; plano.updateProjectionMatrix();
+  marco.position.set(x, y, 0); marco.scale.set(w + 8, h + 8, 1); vidrio.position.set(x, y, 0); vidrio.scale.set(w, h, 1);
+  $('poli').style.top = 66 + h + 10 + 'px';
+  renderer.autoClear = false; renderer.render(escEspejo, plano); renderer.autoClear = true;
+}
 
 function largar(semilla, rodando = false) {
-  levantar();
+  levantar(); pol = nuevaPolicia(); mensajeHasta = 0; detenido = 0;
   yo = nuevoPiloto(); t = 0; cuenta = rodando ? 0 : 3; modo = 'cuenta'; acelerada = 0;
   if (rodando) yo.v = 22; // al reintentar no hay cuenta regresiva: sale ya en movimiento
   limpiarTrafico(); finales.clear();
@@ -146,7 +197,7 @@ function largar(semilla, rodando = false) {
   mostrar(null);
 }
 
-function terminar() {
+function terminar(atrapado = false) {
   if (sala) {
     modo = 'fin'; sonido.callar();
     const tiempo = (performance.now() - inicio) / 1000;
@@ -157,13 +208,12 @@ function terminar() {
     mostrar('sala'); pintarSala();
     return;
   }
-  tumbar();
-  modo = 'caida';
+  if (atrapado) { modo = 'detenido'; soltar(); } else { tumbar(); modo = 'caida'; }
   const metros = Math.floor(yo.s), nuevo = metros > record;
   $('avance').textContent = metros + ' m';
   if (nuevo) guardar('record', (record = metros));
-  $('tituloFin').textContent = nuevo ? '¡Nuevo récord!' : '¡Te caíste!';
-  $('textoFin').textContent = `Recorriste ${metros} m. Tu récord es ${record} m.`;
+  $('tituloFin').textContent = nuevo ? '¡Nuevo récord!' : atrapado ? 'Te atrapó la policía' : '¡Te caíste!';
+  $('textoFin').textContent = `${atrapado ? 'Te atrapó la policía. ' : ''}Recorriste ${metros} m. Tu récord es ${record} m.${pol.escapes ? ` Te escapaste de la policía ${pol.escapes} ${pol.escapes === 1 ? 'vez' : 'veces'}.` : ''}`;
 }
 
 // ---------- En línea ----------
@@ -242,14 +292,14 @@ function pintarSala() {
 const toques = new Map(), teclas = new Set();
 const soltar = () => { toques.clear(); teclas.clear(); $('freno').classList.remove('on'); };
 $('lienzo').addEventListener('pointerdown', (e) => toques.set(e.pointerId, e.clientX < innerWidth / 2 ? -1 : 1));
-$('lienzo').addEventListener('pointerdown', () => { if (modo === 'caida' && caida.edad > 0.9) reintentar(); });
+$('lienzo').addEventListener('pointerdown', () => { if (edadFin() > 0.9) reintentar(); });
 $('lienzo').addEventListener('pointermove', (e) => { if (toques.has(e.pointerId)) toques.set(e.pointerId, e.clientX < innerWidth / 2 ? -1 : 1); });
 $('freno').addEventListener('pointerdown', (e) => { toques.set(e.pointerId, 'freno'); $('freno').classList.add('on'); });
 for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, (e) => { if (toques.get(e.pointerId) === 'freno') $('freno').classList.remove('on'); toques.delete(e.pointerId); });
 addEventListener('keydown', (e) => {
   if (modo === 'menu' && !$('menu').hidden && !e.repeat) { if (e.key === 'ArrowLeft') cambiar(-1); if (e.key === 'ArrowRight') cambiar(1); }
   if (e.key.toLowerCase() === 'c' && !e.repeat && modo === 'corriendo') cambiarVista();
-  if (modo === 'caida' && !e.repeat && caida.edad > 0.5 && (e.key.toLowerCase() === 'r' || ($('fin').hidden && (e.key === ' ' || e.key === 'Enter')))) { e.preventDefault(); reintentar(); return; }
+  if (!e.repeat && edadFin() > 0.5 && (e.key.toLowerCase() === 'r' || ($('fin').hidden && (e.key === ' ' || e.key === 'Enter')))) { e.preventDefault(); reintentar(); return; }
   teclas.add(e.key.toLowerCase());
 });
 addEventListener('keyup', (e) => teclas.delete(e.key.toLowerCase()));
@@ -339,7 +389,16 @@ function simular(dt) {
     const f = Math.max(0, 1 - caida.edad / 2); // los demás carros frenan al ver la caída
     for (let i = 0; i < 6; i++) { t += (f * dt) / 6; pasoCaida(caida, trafico(yo.s, t), t, V_TRAFICO * f, dt / 6); }
     yo.s = caida.piloto.s; yo.x = caida.piloto.x; yo.v = caida.piloto.v;
+    pasoPolicia(pol, yo, trafico(yo.s, t), t, MOTOS[elegida].vmax, dt);
     if (caida.edad > 2.4 && $('fin').hidden) { mostrar('fin'); $('otra').focus(); }
+    return;
+  }
+  if (modo === 'detenido') { // te cierran el paso y frenas
+    detenido += dt;
+    t += Math.max(0, 1 - detenido / 2) * dt;
+    yo.v = Math.max(0, yo.v - 17 * dt); yo.vx = 0; yo.s += yo.v * dt;
+    pasoPolicia(pol, { ...yo, s: yo.s + 9 }, /* se adelantan y te cierran el paso */ trafico(yo.s, t), t, MOTOS[elegida].vmax, dt);
+    if (detenido > 2.6 && $('fin').hidden) { mostrar('fin'); $('otra').focus(); }
     return;
   }
   if (modo === 'fin' && sala) { yo.v *= Math.exp(-0.6 * dt); yo.s += yo.v * dt; yo.vx = 0; }
@@ -354,7 +413,18 @@ function simular(dt) {
       if (caida.edad > 1.7) { levantar(); Object.assign(yo, { v: V_MIN, vx: 0, inmune: 2, x: Math.max(-BORDE, Math.min(BORDE, yo.x)) }); }
       continue;
     }
+    const sAntes = yo.s;
     avanzar(yo, moto, m.dir, m.freno, h);
+    if (!sala) {
+      const r = pasarRadar(pol, yo, sAntes);
+      if (r) {
+        decir(r.rapido ? `Radar: ${r.kmh} km/h. ¡Viene la policía!` : `Radar: ${r.kmh} km/h. Todo bien`);
+        if (r.rapido) { $('flash').className = ''; void $('flash').offsetWidth; $('flash').className = 'on'; }
+      }
+      const f = pasoPolicia(pol, yo, trafico(yo.s, t), t, moto.vmax, h);
+      if (f === 'escapaste') decir('¡Perdiste a la policía!');
+      if (f === 'atrapado') { terminar(true); break; }
+    }
     if (sala && yo.s >= META) terminar();
     else if (choca(yo, trafico(yo.s, t), t)) {
       if (sala) tumbar(); else terminar();
@@ -363,7 +433,7 @@ function simular(dt) {
 }
 
 function dibujarTrafico() {
-  if (modo !== 'cuenta' && modo !== 'corriendo' && modo !== 'caida') return;
+  if (modo !== 'cuenta' && modo !== 'corriendo' && modo !== 'caida' && modo !== 'detenido') return;
   const lista = trafico(yo.s, t), siguen = new Set();
   for (const c of lista) {
     const id = c.fila * 3 + c.carril;
@@ -385,8 +455,15 @@ function dibujarHud(ahora) {
   ponerTablero(Math.round(yo.v * 3.6), marcha, rpm);
   $('rpm').firstElementChild.style.transform = `scaleX(${rpm})`;
   $('aviso').className = modo === 'cuenta' ? 'cuenta' : '';
-  $('aviso').textContent = modo === 'cuenta' ? Math.max(1, Math.ceil(cuenta)) : sala && !conectado ? 'Se cortó la conexión' : caida ? (!sala && caida.edad > 0.9 ? 'Toca para reintentar' : '¡Te caíste!') : '';
-  if (!sala) { if (!caida) $('avance').textContent = Math.floor(yo.s) + ' m'; $('detalle').textContent = `Récord ${record} m`; $('puestos').replaceChildren(); return; }
+  $('aviso').textContent = modo === 'cuenta' ? Math.max(1, Math.ceil(cuenta)) : sala && !conectado ? 'Se cortó la conexión' : caida ? (!sala && caida.edad > 0.9 ? 'Toca para reintentar' : '¡Te caíste!')
+    : modo === 'detenido' ? (detenido > 0.9 ? 'Toca para reintentar' : '¡Te atraparon!') : ahora < mensajeHasta ? mensaje : '';
+  const sigue = pol.unidades.length > 0;
+  $('hud').classList.toggle('persecucion', sigue); $('poli').hidden = !sigue;
+  if (sigue) {
+    $('poliTexto').textContent = `Policía a ${Math.round(pol.distancia)} m. ${pol.distancia > 25 ? 'Aguanta' : '¡Aléjate!'} ${Math.ceil(Math.max(0, pol.resta))} s`;
+    $('atrapado').firstElementChild.style.transform = `scaleX(${pol.atrapado})`;
+  }
+  if (!sala) { if (modo !== 'caida' && modo !== 'detenido') $('avance').textContent = Math.floor(yo.s) + ' m'; $('detalle').textContent = `Récord ${record} m`; $('puestos').replaceChildren(); return; }
   $('avance').textContent = `Faltan ${Math.max(0, Math.ceil(META - yo.s))} m`;
   $('detalle').textContent = '';
   pintarLista($('puestos'), puestos().map((p, i) => [`${i + 1}. ${p.nombre}`, '', p.id === sala.id]));
@@ -437,6 +514,7 @@ function moverCamara(ahora, dt) {
 function sonar(dt) {
   const m = MOTOS[elegida], explosiones = m.cilindros / 2;
   if (modo === 'corriendo' && !caida) { const { freno } = mando(); sonido.motor(motorDe(yo.v, m).rpm, explosiones, tubo, freno, yo.v); }
+  else if (modo === 'detenido') sonido.motor(0.05, explosiones, tubo, true, yo.v);
   else if (modo === 'cuenta') sonido.motor(0.1 + 0.25 * Math.abs(Math.sin(cuenta * 4)), explosiones, tubo, false, 0);
   else if (acelerada > 0) { acelerada -= dt; if (acelerada > 0) sonido.motor(Math.sin(Math.min(1, acelerada) * Math.PI) * 0.75, explosiones, tubo, false, 0); else sonido.callar(); }
 }
@@ -451,7 +529,8 @@ function cuadro(ahora) {
   medir(real);
   simular(dt);
   dibujarTrafico();
-  if (caida) { miMoto.dibujarCaida(caida, yo.s, dt); dibujarChispas(dt); } else { const parado = modo === 'menu' || (modo === 'cuenta' && cuenta > 0.4); miMoto.mover(dt, yo.v, yo.vx, { freno: modo === 'corriendo' && mando().freno, quieto: parado, mirar: modo === 'menu' ? giroHacia(anguloMenu) : 0 }); miMoto.raiz.position.x = yo.x; }
+  if (caida) { miMoto.dibujarCaida(caida, yo.s, dt); dibujarChispas(dt); } else { const parado = modo === 'menu' || (modo === 'cuenta' && cuenta > 0.4); miMoto.mover(dt, yo.v, yo.vx, { freno: modo === 'corriendo' && mando().freno, quieto: parado || (modo === 'detenido' && yo.v < 1), mirar: modo === 'menu' ? giroHacia(anguloMenu) : 0 }); miMoto.raiz.position.x = yo.x; }
+  dibujarPolicia(dt, ahora);
   sonar(dt);
   miMoto.raiz.visible = !yo.inmune || Math.floor(ahora / 120) % 2 === 0;
   for (const [id, v] of rivales) {
@@ -467,6 +546,7 @@ function cuadro(ahora) {
   moverCamara(ahora, dt);
   if (!$('hud').hidden) dibujarHud(ahora);
   renderer.render(escena, camara);
+  if (pol.unidades.length && !$('hud').hidden) dibujarEspejo();
   requestAnimationFrame(cuadro);
 }
 
@@ -482,6 +562,8 @@ setTimeout(() => {
   // Se dibujan todos los carros una vez para que la carrera no dé tirones al aparecer cada uno
   const todos = MODELOS.flatMap((_, modelo) => [0, 1, 2, 3, 4].map((color) => pedirCarro({ modelo, color })));
   todos.forEach((g, i) => { g.position.set(0, 0, -20 - i * 12); escena.add(g); });
+  crearPatrullas();
+  patrullas.forEach((p, i) => { p.raiz.visible = true; p.raiz.position.set(i * 3 - 3, 0, -8); p.luces.parpadear(0); });
   camara.position.set(0, 3, 6);
   renderer.render(escena, camara);
   todos.forEach(devolverCarro);
@@ -493,4 +575,4 @@ setTimeout(() => {
 }, 30);
 
 // Para pruebas desde la consola
-globalThis.juego = { info: () => ({ modo, t, ...yo, caida, fps: cuadros / lento, nitidez, sombras: sol.castShadow, dibujos: renderer.info.render.calls, triangulos: renderer.info.render.triangles, carros: modo === 'corriendo' ? trafico(yo.s, t) : [], finales: [...finales], rivales: [...rivales].map(([id, v]) => [id, v.s, v.x]) }) };
+globalThis.juego = { info: () => ({ modo, t, ...yo, caida, pol, fps: cuadros / lento, nitidez, sombras: sol.castShadow, dibujos: renderer.info.render.calls, triangulos: renderer.info.render.triangles, carros: modo === 'corriendo' ? trafico(yo.s, t) : [], finales: [...finales], rivales: [...rivales].map(([id, v]) => [id, v.s, v.x]) }) };

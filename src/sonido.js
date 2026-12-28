@@ -53,7 +53,19 @@ export const sonido = {
     n.viento.gain.setTargetAtTime((v / 75) ** 2 * 0.22, t, 0.2);
     if (freno && Math.random() < e.petardeo) estallido(0.5, 0.07, 1400);
   },
-  callar() { if (n) { n.motor.gain.setTargetAtTime(0, c.currentTime, 0.12); n.viento.gain.setTargetAtTime(0, c.currentTime, 0.3); } },
+  // vol 0 a 1 según lo cerca que esté la patrulla
+  sirena(vol) {
+    if (!listo()) return;
+    if (!n.sirena) {
+      const o = c.createOscillator(), sube = c.createOscillator(), rango = c.createGain(), g = c.createGain(), f = c.createBiquadFilter();
+      o.type = 'square'; o.frequency.value = 950; sube.type = 'triangle'; sube.frequency.value = 0.55; rango.gain.value = 420;
+      f.type = 'bandpass'; f.frequency.value = 1300; f.Q.value = 0.7; g.gain.value = 0;
+      sube.connect(rango); rango.connect(o.frequency); o.connect(f); f.connect(g); g.connect(n.salida); o.start(); sube.start();
+      n.sirena = g;
+    }
+    n.sirena.gain.setTargetAtTime(vol * 0.16, c.currentTime, 0.1);
+  },
+  callar() { if (n) { n.motor.gain.setTargetAtTime(0, c.currentTime, 0.12); n.viento.gain.setTargetAtTime(0, c.currentTime, 0.3); n.sirena?.gain.setTargetAtTime(0, c.currentTime, 0.2); } },
   golpe(fuerza = 1) { if (listo()) { estallido(0.9 * fuerza, 0.5, 500); estallido(0.5 * fuerza, 0.18, 3500); } },
 };
 document.addEventListener('visibilitychange', () => { if (document.hidden) c?.suspend(); else if (encendido) c?.resume(); });

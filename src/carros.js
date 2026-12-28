@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Armador, bola, caja, cilindro, cuerpo, luz, mat, pintura, sombraPiso } from './formas.js';
+import { Armador, bola, caja, cilindro, cuerpo, lienzo, luz, mat, pintura, sombraPiso } from './formas.js';
 import { MODELOS } from './reglas.js';
 
 const goma = mat('#0d0d0e', 0.9), aro = mat('#a9afb4', 0.3, 0.9), negro = mat('#131416', 0.6), vidrio = mat('#0b1217', 0.06, 0.6);
@@ -80,6 +80,38 @@ function bus(col) {
   a.poner(placa, caja(0.42, 0.14, 0.02), [0, 0.68, 5.56]);
   ruedas(a, 1.24, 0.5, [3.2, -3.4]);
   return a.armar();
+}
+
+// Balizas rojas y azules con destello
+let brillo;
+export function balizas(puntos) {
+  brillo ??= new THREE.CanvasTexture(lienzo(64, 64, (c) => { const g = c.createRadialGradient(32, 32, 2, 32, 32, 32); g.addColorStop(0, '#fff'); g.addColorStop(0.25, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); }));
+  const g = new THREE.Group(), luces = puntos.map(([x, y, z, roja, w = 0.12]) => {
+    const color = roja ? '#ff1e14' : '#1e5bff', m = new THREE.Mesh(caja(w, 0.08, 0.1), mat(color, 0.25, 0, { emissive: color, emissiveIntensity: 0 }));
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: brillo, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+    s.scale.setScalar(w * 9); m.position.set(x, y, z); m.add(s); g.add(m);
+    return { m, s, roja };
+  });
+  return { g, parpadear(t) { for (const { m, s, roja } of luces) { const si = Math.floor(t * 14) % 2 === 0 && Math.floor(t * 2.6) % 2 === (roja ? 0 : 1); m.material.emissiveIntensity = si ? 5 : 0.25; s.visible = si; } } };
+}
+export function letreroPolicia(ancho, alto, color = '#0d2f7a') {
+  const t = new THREE.CanvasTexture(lienzo(256, 64, (c) => { c.fillStyle = color; c.font = '900 58px "Arial Narrow", system-ui, sans-serif'; c.textAlign = 'center'; c.fillText('POLICÍA', 128, 54, 250); }));
+  t.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.Mesh(new THREE.PlaneGeometry(ancho, alto), mat('#ffffff', 0.5, 0, { map: t, transparent: true }));
+}
+export function crearPatrulla() {
+  const raiz = auto(pintura('#f3f5f6'), true), azul = mat('#1746b8', 0.35, 0.2), a = new Armador();
+  for (const x of [-1, 1]) {
+    a.poner(azul, caja(0.02, 0.16, 3.7), [x * 0.905, 0.62, 0.05]);
+    const l = letreroPolicia(1.5, 0.32); l.position.set(x * 0.912, 0.86, 0.1); l.rotation.y = (x * Math.PI) / 2; raiz.add(l);
+  }
+  a.poner(negro, caja(1.16, 0.05, 0.3), [0, 1.72, 0.1]);
+  a.poner(negro, cuerpo([{ z: -2.42, b: 0.38, t: 0.72, w: 0.5, e: 5 }, { z: -2.24, b: 0.36, t: 0.76, w: 0.62, e: 5 }])); // defensa
+  raiz.add(a.armar(), sombraPiso(2.75, 5.6));
+  const capo = letreroPolicia(1.1, 0.26); capo.position.set(0, 1.068, -1.45); capo.rotation.set(-Math.PI / 2 + 0.13, 0, Math.PI); raiz.add(capo);
+  const luces = balizas([[-0.42, 1.785, 0.1, true, 0.3], [0.42, 1.785, 0.1, false, 0.3], [-0.25, 0.8, -2.42, false], [0.25, 0.8, -2.42, true]]);
+  raiz.add(luces.g);
+  return { raiz, luces };
 }
 
 const crear = { sedan: (c) => auto(c, false), suv: (c) => auto(c, true), camioneta, bus };

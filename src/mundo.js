@@ -16,7 +16,7 @@ THREE.Material.prototype.onBeforeCompile = function (shader) {
     #include <logdepthbuf_vertex>`);
 };
 
-const P = 240, LEJOS = 700; // el paisaje se repite cada 240 m
+const P = 240, LEJOS = 700, DETRAS = 420; // el paisaje se repite cada 240 m
 const r = azar(11);
 
 function textura(canvas, u, v, color = true) {
@@ -67,10 +67,10 @@ const alto = (x, z) => {
 };
 
 function terreno(l) {
-  const nx = 24, nz = 150, largo = P * 4, g = new THREE.PlaneGeometry(1, largo, nx, nz).rotateX(-Math.PI / 2);
+  const nx = 24, nz = 190, largo = P * 5, g = new THREE.PlaneGeometry(1, largo, nx, nz).rotateX(-Math.PI / 2);
   const p = g.attributes.position, col = [], c = new THREE.Color(), seco = new THREE.Color('#b9a565'), verde = new THREE.Color('#6d8a3c');
   for (let i = 0; i < p.count; i++) {
-    const u = p.getX(i) * l + 0.5, x = l * (6.9 + u ** 1.8 * 200), z = p.getZ(i) - P;
+    const u = p.getX(i) * l + 0.5, x = l * (6.9 + u ** 1.8 * 200), z = p.getZ(i) - P / 2;
     p.setXYZ(i, x, alto(x, z), z);
     const n = 0.5 + 0.28 * Math.sin((z / P) * Math.PI * 6 + x * 0.09) + 0.22 * Math.sin((z / P) * Math.PI * 14 - x * 0.21);
     c.copy(verde).lerp(seco, Math.min(1, Math.max(0, n + (Math.abs(x) < 9 ? 0.35 : 0))));
@@ -205,10 +205,10 @@ export function crearMundo(renderer) {
   escena.add(sol, sol.target);
 
   const tex = asfalto();
-  const via = new THREE.Mesh(new THREE.PlaneGeometry(14, LEJOS + 60, 1, 220).rotateX(-Math.PI / 2), mat('#ffffff', 0.86, 0, { ...tex, bumpScale: 1.4 }));
-  via.position.z = 60 - (LEJOS + 60) / 2;
-  tex.map.repeat.y = (LEJOS + 60) / 12;
-  tex.bumpMap.repeat.set(7, (LEJOS + 60) / 2);
+  const via = new THREE.Mesh(new THREE.PlaneGeometry(14, LEJOS + DETRAS, 1, 280).rotateX(-Math.PI / 2), mat('#ffffff', 0.86, 0, { ...tex, bumpScale: 1.4 }));
+  via.position.z = DETRAS - (LEJOS + DETRAS) / 2;
+  tex.map.repeat.y = (LEJOS + DETRAS) / 12;
+  tex.bumpMap.repeat.set(7, (LEJOS + DETRAS) / 2);
   via.receiveShadow = true;
   escena.add(via);
 
@@ -224,10 +224,10 @@ export function crearMundo(renderer) {
     pasa.add(m);
   }
   const plantar = (geo, material, lista, sombra) => {
-    const n = lista.length * 4, m = new THREE.InstancedMesh(geo, material, n), o = new THREE.Object3D();
-    lista.forEach((it, i) => { for (let k = 0; k < 4; k++) {
-      o.position.set(it.x, it.y, it.z + P - k * P); o.rotation.set(0, it.a ?? 0, 0); o.scale.setScalar(it.e ?? 1); o.updateMatrix();
-      m.setMatrixAt(i * 4 + k, o.matrix);
+    const n = lista.length * 5, m = new THREE.InstancedMesh(geo, material, n), o = new THREE.Object3D();
+    lista.forEach((it, i) => { for (let k = 0; k < 5; k++) {
+      o.position.set(it.x, it.y, it.z + 2 * P - k * P); o.rotation.set(0, it.a ?? 0, 0); o.scale.setScalar(it.e ?? 1); o.updateMatrix();
+      m.setMatrixAt(i * 5 + k, o.matrix);
     } });
     m.frustumCulled = false; m.castShadow = sombra;
     pasa.add(m);
@@ -242,10 +242,10 @@ export function crearMundo(renderer) {
   plantar(...yerba(), bosque(420, 7.3, 26), false);
 
   const galvanizado = mat('#a3a7a9', 0.62, 0.35);
-  const largoB = LEJOS + 60;
+  const largoB = LEJOS + DETRAS;
   for (const l of [-1, 1]) for (const [y, x] of [[0.64, 0], [0.57, 0.045], [0.71, 0.045]]) {
-    const b = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.085, largoB, 1, 1, 200), galvanizado);
-    b.position.set(l * (6.75 + x), y, 60 - largoB / 2);
+    const b = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.085, largoB, 1, 1, 280), galvanizado);
+    b.position.set(l * (6.75 + x), y, DETRAS - largoB / 2);
     b.castShadow = true; b.receiveShadow = true;
     escena.add(b);
   }

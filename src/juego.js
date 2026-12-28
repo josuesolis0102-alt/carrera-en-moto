@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { devolverCarro, pedirCarro } from './carros.js';
 import { lienzo } from './formas.js';
-import { crearMoto } from './motos.js';
+import { crearMoto, ponerTablero } from './motos.js';
 import { crearMundo } from './mundo.js';
 import { entrar, hayOnline, limpiarCodigo, MAX_JUGADORES, nuevoCodigo } from './online.js';
 import { sonido } from './sonido.js';
-import { avanzar, BORDE, caer, choca, crearTrafico, ESCAPES, META, MODELOS, motorDe, MOTOS, nuevoPiloto, pasoCaida, V_MIN, V_TRAFICO } from './reglas.js';
+import { avanzar, BORDE, caer, choca, crearTrafico, ESCAPES, leerPiloto, META, MODELOS, motorDe, MOTOS, nuevoPiloto, pasoCaida, ROPERO, V_MIN, V_TRAFICO } from './reglas.js';
 
 const $ = (id) => document.getElementById(id);
 // El navegador puede bloquear el guardado (modo privado); el juego sigue igual.
@@ -26,7 +26,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 const mundo = crearMundo(renderer), { escena, sol } = mundo;
 sol.shadow.mapSize.setScalar(tactil ? 1024 : 2048);
-const camara = new THREE.PerspectiveCamera(60, 1, 0.1, 5000);
+const camara = new THREE.PerspectiveCamera(60, 1, 0.08, 5000);
 
 // ---------- Calidad: empieza alta y baja sola si el celular no alcanza ----------
 const maxima = Math.min(devicePixelRatio, 2);
@@ -53,13 +53,15 @@ function medir(dt) {
 let modo = 'menu'; // menu | cuenta | corriendo | caida (solo) | fin (en línea)
 let elegida = MOTOS[Number(leer('moto'))] ? Number(leer('moto')) : 0;
 let tubo = ESCAPES[Number(leer('escape'))] ? Number(leer('escape')) : 0, caida = null;
+let ropa = leerPiloto((() => { try { return JSON.parse(leer('piloto')); } catch { return null; } })());
+let vista = Number(leer('vista')) % 3 || 0; // 0 de atrás, 1 cerca, 2 desde el casco
 let yo = nuevoPiloto(), miMoto, trafico, t = 0, cuenta = 0, inicio = 0, record = Number(leer('record')) || 0, ultimoEnvio = 0;
 let sala = null, codigo = '', jugadores = new Map(), conectado = false;
 const rivales = new Map(), finales = new Map(), visibles = new Map();
 
 function ponerMoto() {
   if (miMoto) quitar(miMoto.raiz);
-  miMoto = crearMoto(MOTOS[elegida], tubo);
+  miMoto = crearMoto(MOTOS[elegida], tubo, ropa);
   escena.add(miMoto.raiz);
   const m = MOTOS[elegida];
   const pct = (k) => { const v = MOTOS.map((x) => x[k]), a = Math.min(...v); return 30 + (70 * (m[k] - a)) / (Math.max(...v) - a) + '%'; };
@@ -70,11 +72,11 @@ function ponerMoto() {
 }
 function quitar(raiz) {
   raiz.removeFromParent();
-  raiz.traverse((o) => o.geometry?.dispose());
+  raiz.traverse((o) => { o.geometry?.dispose(); if (o.material?.map?.image?.width === 1024) o.material.map.dispose(); }); // solo los dibujos propios del piloto
 }
 
 function mostrar(id) {
-  for (const p of ['menu', 'conectar', 'sala', 'fin']) $(p).hidden = p !== id;
+  for (const p of ['menu', 'ropero', 'conectar', 'sala', 'fin']) $(p).hidden = p !== id;
   $('hud').hidden = !!id;
   if (id) soltar();
 }
@@ -165,7 +167,7 @@ function terminar() {
 }
 
 // ---------- En línea ----------
-const misDatos = (corriendo) => ({ nombre: $('nombre').value.trim() || 'Piloto', moto: elegida, escape: tubo, corriendo });
+const misDatos = (corriendo) => ({ nombre: $('nombre').value.trim() || 'Piloto', moto: elegida, escape: tubo, piloto: ropa, corriendo });
 
 function etiqueta(texto) {
   const c = lienzo(256, 64, (g) => {
@@ -179,13 +181,13 @@ function etiqueta(texto) {
   return s;
 }
 function armarRivales() {
-  for (const [id, v] of rivales) if (!jugadores.has(id) || v.moto !== jugadores.get(id).moto || v.escape !== jugadores.get(id).escape) { quitar(v.modelo.raiz); rivales.delete(id); }
+  for (const [id, v] of rivales) if (!jugadores.has(id) || v.moto !== jugadores.get(id).moto || v.escape !== jugadores.get(id).escape || v.ropa !== JSON.stringify(jugadores.get(id).piloto)) { quitar(v.modelo.raiz); rivales.delete(id); }
   for (const [id, j] of jugadores) if (id !== sala?.id && !rivales.has(id)) {
-    const modelo = crearMoto(MOTOS[j.moto], j.escape);
+    const modelo = crearMoto(MOTOS[j.moto], j.escape, j.piloto);
     modelo.raiz.add(etiqueta(j.nombre));
     modelo.raiz.visible = false;
     escena.add(modelo.raiz);
-    rivales.set(id, { modelo, moto: j.moto, escape: j.escape, s: 0, x: 0, v: 0, sm: 0, xm: 0 });
+    rivales.set(id, { modelo, moto: j.moto, escape: j.escape, ropa: JSON.stringify(j.piloto), s: 0, x: 0, v: 0, sm: 0, xm: 0 });
   }
 }
 
@@ -246,6 +248,7 @@ $('freno').addEventListener('pointerdown', (e) => { toques.set(e.pointerId, 'fre
 for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, (e) => { if (toques.get(e.pointerId) === 'freno') $('freno').classList.remove('on'); toques.delete(e.pointerId); });
 addEventListener('keydown', (e) => {
   if (modo === 'menu' && !$('menu').hidden && !e.repeat) { if (e.key === 'ArrowLeft') cambiar(-1); if (e.key === 'ArrowRight') cambiar(1); }
+  if (e.key.toLowerCase() === 'c' && !e.repeat && modo === 'corriendo') cambiarVista();
   if (modo === 'caida' && !e.repeat && caida.edad > 0.5 && (e.key.toLowerCase() === 'r' || ($('fin').hidden && (e.key === ' ' || e.key === 'Enter')))) { e.preventDefault(); reintentar(); return; }
   teclas.add(e.key.toLowerCase());
 });
@@ -266,6 +269,37 @@ let acelerada = 0; // en el menú, un acelerón para oír el escape
 const semilla = () => Math.floor(Math.random() * 2 ** 31);
 $('antes').onclick = () => cambiar(-1);
 $('despues').onclick = () => cambiar(1);
+// ---------- Ropero ----------
+function ponerRopa(cambio) {
+  ropa = leerPiloto({ ...ropa, ...cambio });
+  guardar('piloto', JSON.stringify(ropa));
+  ponerMoto();
+  for (const b of $('opciones').querySelectorAll('button')) b.setAttribute('aria-pressed', ropa[b.dataset.k] === Number(b.dataset.i));
+  $('numero').value = ropa.numero;
+}
+for (const [k, titulo, lista] of ROPERO) {
+  const caja = document.createElement('div'), t = document.createElement('span'), elige = document.createElement('div');
+  caja.className = 'opcion'; elige.className = 'elige'; t.textContent = titulo; t.id = 't-' + k;
+  elige.setAttribute('role', 'group'); elige.setAttribute('aria-labelledby', t.id);
+  if (k === 'numero') {
+    const n = document.createElement('input');
+    n.id = 'numero'; n.inputMode = 'numeric'; n.maxLength = 2; n.setAttribute('aria-labelledby', t.id);
+    n.onchange = () => ponerRopa({ numero: parseInt(n.value, 10) });
+    elige.append(n);
+  } else elige.append(...lista.map((v, i) => {
+    const b = document.createElement('button');
+    b.dataset.k = k; b.dataset.i = i;
+    if (v[0] === '#') { b.className = 'color'; b.style.background = v; b.setAttribute('aria-label', `${titulo} ${i + 1}`); } else b.textContent = v;
+    b.onclick = () => ponerRopa({ [k]: i });
+    return b;
+  }));
+  caja.append(t, elige); $('opciones').append(caja);
+}
+$('vestir').onclick = () => { ponerRopa({}); mostrar('ropero'); };
+$('listo').onclick = () => { irAlMenu(); miMoto.piloto.saludar(); };
+$('azar').onclick = () => ponerRopa(Object.fromEntries(ROPERO.map(([k, , l]) => [k, Math.floor(Math.random() * l.length)])));
+const cambiarVista = () => { vista = (vista + 1) % 3; guardar('vista', vista); };
+$('vista').onclick = cambiarVista;
 $('escAntes').onclick = () => cambiarEscape(-1);
 $('escDespues').onclick = () => cambiarEscape(1);
 $('solo').onclick = () => largar(semilla());
@@ -348,6 +382,7 @@ function dibujarHud(ahora) {
   const { marcha, rpm } = motorDe(yo.v, MOTOS[elegida]);
   $('kmh').textContent = Math.round(yo.v * 3.6);
   $('marcha').textContent = marcha;
+  ponerTablero(Math.round(yo.v * 3.6), marcha, rpm);
   $('rpm').firstElementChild.style.transform = `scaleX(${rpm})`;
   $('aviso').className = modo === 'cuenta' ? 'cuenta' : '';
   $('aviso').textContent = modo === 'cuenta' ? Math.max(1, Math.ceil(cuenta)) : sala && !conectado ? 'Se cortó la conexión' : caida ? (!sala && caida.edad > 0.9 ? 'Toca para reintentar' : '¡Te caíste!') : '';
@@ -359,14 +394,19 @@ function dibujarHud(ahora) {
 }
 
 const mira = new THREE.Vector3();
+let anguloMenu = 0;
 function moverCamara(ahora, dt) {
   const vertical = innerHeight > innerWidth, w = innerWidth, h = innerHeight;
+  const probador = !$('ropero').hidden, adentro = vista === 2 && !caida && (modo === 'corriendo' || modo === 'cuenta');
+  miMoto.piloto.soloBrazos(adentro);
   if (modo === 'menu') {
-    const a = 0.75 + Math.sin(ahora / 5200) * 0.9, d = vertical ? Math.max(4.6, 2.75 / camara.aspect) : 3.5;
-    camara.position.set(Math.sin(a) * d, 1.25, Math.cos(a) * d);
+    // En el menú se ve la moto de tres cuartos por delante; en el ropero, de cerca al piloto dando la vuelta
+    anguloMenu = probador ? 2.5 + Math.sin(ahora / 3000) * 1.5 : 2.2 + Math.sin(ahora / 5200) * 0.75;
+    const a = anguloMenu, d = (vertical ? Math.max(4.6, 2.75 / camara.aspect) : 3.5) * (probador ? 0.66 : 1);
+    camara.position.set(Math.sin(a) * d, probador ? 1.5 : 1.2, Math.cos(a) * d);
     camara.fov = 42;
     camara.setViewOffset(w, h, vertical ? 0 : -w * 0.2, vertical ? h * 0.27 : 0, w, h);
-    mira.set(0, 0.8, 0);
+    mira.set(0, probador ? 1.2 : 0.8, 0);
   } else if (caida) {
     // La cámara se abre y sigue al piloto
     const f = Math.min(1, 4 * dt);
@@ -374,15 +414,23 @@ function moverCamara(ahora, dt) {
     camara.position.lerp(new THREE.Vector3(yo.x * 0.6 + caida.lado * 1.6, 2.5, 6.2), f);
     camara.fov += ((vertical ? 66 : 54) - camara.fov) * f;
     mira.lerp(new THREE.Vector3(yo.x, Math.max(0.5, caida.piloto.y * 0.7), -1), f);
+  } else if (adentro) {
+    camara.clearViewOffset();
+    miMoto.inclina.localToWorld(camara.position.set(0, 1.52, 0.1));
+    const f = 74 + (yo.v / 74) * 16 + (vertical ? 8 : 0);
+    camara.fov += (f - camara.fov) * Math.min(1, 5 * dt);
+    camara.position.y += (Math.random() - 0.5) * 0.004 * (yo.v / 74) ** 2;
+    mira.set(camara.position.x + yo.vx * 0.12, 0.25, -6);
   } else {
     const rapidez = yo.v / 74, tiembla = modo === 'corriendo' ? rapidez ** 3 * 0.012 : 0;
-    camara.position.set(yo.x * 0.88 + (Math.random() - 0.5) * tiembla, 1.85 - rapidez * 0.25 + (Math.random() - 0.5) * tiembla, 3.9 + rapidez * 0.5);
+    const cerca = vista === 1;
+    camara.position.set(yo.x * (cerca ? 0.95 : 0.88) + (Math.random() - 0.5) * tiembla, (cerca ? 1.45 : 1.85) - rapidez * 0.25 + (Math.random() - 0.5) * tiembla, (cerca ? 2.7 : 3.9) + rapidez * 0.5);
     camara.fov += ((vertical ? 66 : 52) + rapidez * 20 - camara.fov) * Math.min(1, 5 * dt);
     camara.clearViewOffset();
     mira.set(yo.x * 0.92, 1.05, -8);
   }
   camara.lookAt(mira);
-  if (modo === 'corriendo') camara.rotateZ(-yo.vx * 0.006);
+  if (modo === 'corriendo') camara.rotateZ(adentro ? miMoto.inclina.rotation.z * 0.55 : -yo.vx * 0.012);
   camara.updateProjectionMatrix();
 }
 
@@ -393,6 +441,9 @@ function sonar(dt) {
   else if (acelerada > 0) { acelerada -= dt; if (acelerada > 0) sonido.motor(Math.sin(Math.min(1, acelerada) * Math.PI) * 0.75, explosiones, tubo, false, 0); else sonido.callar(); }
 }
 
+// La cabeza sigue a la cámara hasta donde da el cuello
+const giroHacia = (a) => Math.max(-1, Math.min(1, Math.atan2(Math.sin(a - Math.PI), Math.cos(a - Math.PI))));
+
 let antes = performance.now();
 function cuadro(ahora) {
   const real = Math.max(0, (ahora - antes) / 1000), dt = Math.min(0.1, real), sAntes = yo.s;
@@ -400,7 +451,7 @@ function cuadro(ahora) {
   medir(real);
   simular(dt);
   dibujarTrafico();
-  if (caida) { miMoto.dibujarCaida(caida, yo.s, dt); dibujarChispas(dt); } else { miMoto.mover(dt, yo.v, yo.vx); miMoto.raiz.position.x = yo.x; }
+  if (caida) { miMoto.dibujarCaida(caida, yo.s, dt); dibujarChispas(dt); } else { const parado = modo === 'menu' || (modo === 'cuenta' && cuenta > 0.4); miMoto.mover(dt, yo.v, yo.vx, { freno: modo === 'corriendo' && mando().freno, quieto: parado, mirar: modo === 'menu' ? giroHacia(anguloMenu) : 0 }); miMoto.raiz.position.x = yo.x; }
   sonar(dt);
   miMoto.raiz.visible = !yo.inmune || Math.floor(ahora / 120) % 2 === 0;
   for (const [id, v] of rivales) {
@@ -410,7 +461,7 @@ function cuadro(ahora) {
     v.sm += v.v * dt; v.s += v.v * dt; v.s += (v.sm - v.s) * f; v.x += (v.xm - v.x) * f;
     v.modelo.raiz.visible = modo !== 'menu' && Math.abs(v.s - yo.s) < 480;
     v.modelo.raiz.position.set(v.x, 0, yo.s - v.s);
-    v.modelo.mover(dt, v.v, dt ? (v.x - x0) / dt : 0, v.caido);
+    v.modelo.mover(dt, v.v, dt ? (v.x - x0) / dt : 0, { caido: v.caido, quieto: modo === 'cuenta' });
   }
   mundo.actualizar(yo.s, Math.max(0, yo.s - sAntes), !!sala);
   moverCamara(ahora, dt);
@@ -426,6 +477,7 @@ setTimeout(() => {
   ponerMoto();
   $('nombre').value = leer('nombre') ?? '';
   ponerSonido(leer('sonido') !== '0');
+  ponerTablero(0, 'N', 0);
   if (!hayOnline) { $('linea').disabled = true; $('linea').textContent = 'En línea no disponible'; }
   // Se dibujan todos los carros una vez para que la carrera no dé tirones al aparecer cada uno
   const todos = MODELOS.flatMap((_, modelo) => [0, 1, 2, 3, 4].map((color) => pedirCarro({ modelo, color })));

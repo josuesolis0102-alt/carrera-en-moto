@@ -46,7 +46,13 @@
   #hud { position: fixed; inset: 0; z-index: 1; pointer-events: none; font-variant-numeric: tabular-nums; text-shadow: 0 1px 5px #000b; padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
   #arriba { display: flex; justify-content: space-between; align-items: flex-start; font-weight: 700; font-size: 22px; line-height: 1.15; }
   #arriba small { display: block; font-size: 16px; font-weight: 600; }
-  #salir { pointer-events: auto; background: #0e121499; min-height: 44px; }
+  .arribaDer { display: flex; gap: 8px; }
+  #ropero { justify-content: flex-start; } .fija { position: sticky; top: -18px; z-index: 1; background: var(--tinta); margin: -18px -18px 0; padding: 14px 18px; }
+  .opcion { padding: 10px 0; border-bottom: 1px solid var(--linea); } .opcion > span { display: block; font-size: 16px; color: #ffffffd9; margin-bottom: 6px; }
+  .elige { display: flex; flex-wrap: wrap; gap: 8px; } .elige button { min-height: 44px; padding: 6px 14px; font-size: 16px; }
+  .elige button[aria-pressed=true] { outline: 3px solid var(--cian); outline-offset: 1px; } .elige .color { width: 44px; padding: 0; border-color: #ffffff66; }
+  .elige input { width: 96px; min-height: 44px; }
+  #vista, #salir { pointer-events: auto; background: #0e121499; min-height: 44px; }
   #puestos { width: 180px; margin-top: 8px; } #puestos li { font-size: 16px; padding: 2px 0; border: 0; }
   #tablero { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); text-align: right; }
   #kmh { font-size: 72px; line-height: .85; font-weight: 800; } #tablero span { font-size: 18px; font-weight: 700; }
@@ -63,7 +69,7 @@
 <canvas id="lienzo" role="img" aria-label="Carretera en 3D con tu moto"></canvas>
 
 <div id="hud" hidden>
-  <div id="arriba"><div><span id="avance"></span><small id="detalle"></small><ol id="puestos"></ol></div><button id="salir">Salir</button></div>
+  <div id="arriba"><div><span id="avance"></span><small id="detalle"></small><ol id="puestos"></ol></div><div class="arribaDer"><button id="vista">Cámara</button><button id="salir">Salir</button></div></div>
   <div id="aviso" aria-live="assertive"></div>
   <button id="freno">Freno</button>
   <div id="tablero"><div id="kmh">0</div><span>km/h, marcha <b id="marcha">1</b></span><div id="rpm"><i></i></div></div>
@@ -72,9 +78,15 @@
 <section class="panel" id="menu" hidden>
   <div class="motos"><button id="antes" aria-label="Moto anterior">‹</button><h1 id="nombreMoto" aria-live="polite"></h1><button id="despues" aria-label="Moto siguiente">›</button></div>
   <div class="motos escape"><button id="escAntes" aria-label="Escape anterior">‹</button><p aria-live="polite"><small>Escape</small><b id="nombreEscape"></b></p><button id="escDespues" aria-label="Escape siguiente">›</button></div>
+  <button id="vestir">Personalizar piloto</button>
   <dl><dt>Velocidad</dt><dd><i id="bVel"></i></dd><dt>Aceleración</dt><dd><i id="bAce"></i></dd><dt>Agilidad</dt><dd><i id="bAgi"></i></dd></dl>
   <div class="fila"><button id="solo" class="fuerte">Jugar solo</button><button id="linea">Jugar en línea</button></div>
   <div class="pie"><p class="nota" id="notaMenu"></p><button id="sonido" aria-pressed="true">Sonido</button></div>
+</section>
+
+<section class="panel" id="ropero" hidden>
+  <div class="fila fija"><button id="listo" class="fuerte">Listo</button><button id="azar">Al azar</button></div>
+  <div id="opciones"></div>
 </section>
 
 <section class="panel" id="conectar" hidden>

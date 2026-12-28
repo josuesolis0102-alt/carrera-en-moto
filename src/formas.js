@@ -4,35 +4,39 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // Cuerpo suave a partir de cortes a lo largo de z: {z, b: abajo, t: arriba, w: medio ancho, e: qué tan cuadrado, k: cuánto se angosta arriba}
 export function cuerpo(cortes, lados = 28) {
-  const pos = [], idx = [];
+  const pos = [], idx = [], uv = [], n = lados + 1, z0 = cortes[0].z, largo = cortes.at(-1).z - z0;
   const anillo = ({ z, b, t, w, e = 2.5, k = 0 }) => {
-    for (let i = 0; i < lados; i++) {
-      const a = (i / lados) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+    for (let i = 0; i < n; i++) {
+      const a = ((i % lados) / lados) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
       const y = Math.sign(s) * Math.abs(s) ** (2 / e);
       pos.push(w * Math.sign(c) * Math.abs(c) ** (2 / e) * (1 - (k * (y + 1)) / 2), (b + t) / 2 + ((t - b) / 2) * y, z);
+      uv.push(i / lados, (z - z0) / largo);
     }
   };
   cortes.forEach(anillo);
   for (let j = 0; j < cortes.length - 1; j++) for (let i = 0; i < lados; i++) {
-    const a = j * lados + i, b = j * lados + ((i + 1) % lados);
-    idx.push(a, b, a + lados, b, b + lados, a + lados);
+    const a = j * n + i;
+    idx.push(a, a + 1, a + n, a + 1, a + n + 1, a + n);
   }
   for (const punta of [0, cortes.length - 1]) { // tapas con sus propios vértices, para que el borde se vea nítido
     const inicio = pos.length / 3;
     anillo(cortes[punta]);
-    pos.push(0, (cortes[punta].b + cortes[punta].t) / 2, cortes[punta].z);
-    for (let i = 0; i < lados; i++) {
-      const a = inicio + i, b = inicio + ((i + 1) % lados);
-      idx.push(...(punta ? [a, b, inicio + lados] : [b, a, inicio + lados]));
-    }
+    pos.push(0, (cortes[punta].b + cortes[punta].t) / 2, cortes[punta].z); uv.push(0.5, punta ? 1 : 0);
+    for (let i = 0; i < lados; i++) idx.push(...(punta ? [inicio + i, inicio + i + 1, inicio + n] : [inicio + i + 1, inicio + i, inicio + n]));
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
   // Los cortes pueden ir hacia adelante o hacia atrás; las caras siempre miran hacia afuera.
-  if (cortes.at(-1).z < cortes[0].z) for (let i = 0; i < idx.length; i += 3) g.index.array.set([idx[i + 1], idx[i]], i);
+  if (largo < 0) for (let i = 0; i < idx.length; i += 3) g.index.array.set([idx[i + 1], idx[i]], i);
   g.computeVertexNormals();
+  const N = g.attributes.normal, v = new THREE.Vector3(), w = new THREE.Vector3();
+  for (let j = 0; j < cortes.length; j++) { // une la costura para que no se note
+    const a = j * n, b = a + lados;
+    v.fromBufferAttribute(N, a).add(w.fromBufferAttribute(N, b)).normalize();
+    N.setXYZ(a, v.x, v.y, v.z); N.setXYZ(b, v.x, v.y, v.z);
+  }
   return g;
 }
 

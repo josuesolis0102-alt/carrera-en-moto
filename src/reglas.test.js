@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { avanzar, BORDE, caer, choca, crearTrafico, leerEstado, leerJugador, META, MODELOS, MOTOS, nuevoPiloto, pasoCaida, V_MIN, V_TRAFICO } from './reglas.js';
+import { avanzar, BORDE, caer, choca, crearTrafico, leerEstado, leerJugador, leerPiloto, META, MODELOS, MOTOS, nuevoPiloto, pasoCaida, V_MIN, V_TRAFICO } from './reglas.js';
 
 test('misma semilla, mismo tráfico, aunque los jugadores vayan a distinto ritmo', () => {
   const a = crearTrafico(7), b = crearTrafico(7), vistosA = new Map(), vistosB = new Map();
@@ -71,5 +71,7 @@ test('los datos raros de otros jugadores se descartan o se corrigen', () => {
   assert.equal(leerEstado({ s: 'x', x: 0, v: 1 }), null);
   assert.equal(leerEstado(null), null);
   assert.equal(leerEstado({ s: 1e9, x: 99, v: 1 }).x, 6.1);
-  assert.deepEqual(leerJugador({ nombre: ' ', moto: 99 }), { nombre: 'Piloto', moto: 0, escape: 0, corriendo: false });
+  assert.equal(leerPiloto({ casco: 99, piel: 'x', numero: 46 }).numero, 46);
+  assert.deepEqual(leerPiloto({ casco: 99, piel: 'x' }), leerPiloto(null));
+  assert.deepEqual(leerJugador({ nombre: ' ', moto: 99 }), { nombre: 'Piloto', moto: 0, escape: 0, piloto: leerPiloto(null), corriendo: false });
 });

@@ -1,14 +1,15 @@
 // Motos y piloto. La moto mira hacia -z; el eje delantero queda en z = -0.72 y el trasero en 0.71.
 import * as THREE from 'three';
 import { Armador, bola, caja, cilindro, cuerpo, lienzo, luz, mat, palo, pintura, sombraPiso, tubo } from './formas.js';
+import { CADERA, crearPiloto } from './piloto.js';
 
 const goma = mat('#0c0c0d', 0.88), negro = mat('#141517', 0.55, 0.3), mate = mat('#1b1c1e', 0.8);
 const aluminio = mat('#9aa0a5', 0.32, 0.95), motor = mat('#2a2c2f', 0.42, 0.85), acero = mat('#c9ccd0', 0.18, 1);
 const faro = luz('#fff6dd', 2.2), piloto = mat('#5a0000', 0.3, 0, { emissive: '#ff0800', emissiveIntensity: 1.5 }), giro = mat('#ff8a1c', 0.3);
-const visor = mat('#0a1016', 0.05, 0.9), cuero = mat('#17181b', 0.62), placa = mat('#e8e8e2', 0.6);
+const visor = mat('#0a1016', 0.05, 0.9), placa = mat('#e8e8e2', 0.6);
 const parabrisas = mat('#1d2a33', 0.05, 0.2, { transparent: true, opacity: 0.45 });
-const titanio = mat('#b3aca2', 0.24, 0.95), azulado = mat('#5a63a8', 0.22, 0.95), carbono = mat('#101114', 0.28, 0.25), disco = mat('#c4c8cb', 0.42, 0.55), casco = mat('#f4f5f6', 0.25);
-const R = 0.32, CADERA = [0, 1.02, 0.16];
+const titanio = mat('#b3aca2', 0.24, 0.95), azulado = mat('#5a63a8', 0.22, 0.95), carbono = mat('#101114', 0.28, 0.25), disco = mat('#c4c8cb', 0.42, 0.55);
+const R = 0.32;
 const franjas = {}, franja = (c) => (franjas[c] ??= mat(c, 0.35, 0.1));
 let letras;
 function letrero(texto) {
@@ -16,6 +17,29 @@ function letrero(texto) {
   const t = new THREE.CanvasTexture(lienzo(256, 128, (c) => { c.fillStyle = '#101114'; c.font = 'italic 900 118px system-ui, sans-serif'; c.textAlign = 'center'; c.fillText(texto, 124, 106); }));
   t.colorSpace = THREE.SRGBColorSpace;
   return (letras = mat('#ffffff', 0.4, 0, { map: t, alphaTest: 0.5 }));
+}
+
+// Tablero de la moto: muestra la velocidad y la marcha de verdad
+let matPantalla, dibPantalla, ultimo = '';
+function pantalla() {
+  if (matPantalla) return matPantalla;
+  const c = lienzo(256, 144, (d) => { dibPantalla = d; });
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return (matPantalla = new THREE.MeshBasicMaterial({ map, toneMapped: false }));
+}
+export function ponerTablero(kmh, marcha, rpm) {
+  const ahora = kmh + '|' + marcha + '|' + Math.round(rpm * 20);
+  if (!dibPantalla || ahora === ultimo) return;
+  ultimo = ahora;
+  const d = dibPantalla;
+  d.fillStyle = '#0a0d10'; d.fillRect(0, 0, 256, 144);
+  d.fillStyle = '#243038'; d.fillRect(12, 12, 232, 16);
+  d.fillStyle = rpm > 0.9 ? '#ff3b30' : '#00d0e4'; d.fillRect(12, 12, 232 * rpm, 16);
+  d.fillStyle = '#fff'; d.textAlign = 'right'; d.font = '800 92px "Arial Narrow", system-ui, sans-serif'; d.fillText(kmh, 168, 122);
+  d.textAlign = 'center'; d.fillStyle = '#00d0e4'; d.font = '800 64px "Arial Narrow", system-ui, sans-serif'; d.fillText(marcha, 214, 98);
+  d.fillStyle = '#9fb0ba'; d.font = '600 20px system-ui, sans-serif'; d.fillText('km/h', 214, 124);
+  matPantalla.map.needsUpdate = true;
 }
 
 function rueda(aro, trasera, aventura) {
@@ -140,7 +164,7 @@ function chasis(m, col, det, tipo) {
   }
   a.poner(negro, cilindro(0.024, 0.045, 14), [0.2, altoM + 0.045, -0.4]);
   a.poner(negro, caja(0.14, 0.085, 0.015), [0, 1.08, -0.5], [-0.9, 0, 0]);
-  a.poner(luz('#9fdcff', 0.5), caja(0.12, 0.065, 0.004), [0, 1.088, -0.494], [-0.9, 0, 0]);
+  a.poner(pantalla(), new THREE.PlaneGeometry(0.125, 0.07), [0, 1.0865, -0.4935], [-0.9, 0, 0]);
 
   if (dep) {
     // Carenado: cara afilada, costados con salida de aire, quilla y alerones
@@ -184,83 +208,46 @@ function chasis(m, col, det, tipo) {
   return a.armar();
 }
 
-function cuerpoPiloto(m, det) {
-  const a = new Armador(), partes = [], dep = m.estilo === 'deportiva', adv = m.estilo === 'aventura';
-  const ch = dep ? { h: 1.27, z: -0.13 } : adv ? { h: 1.46, z: 0.1 } : { h: 1.38, z: 0.0 }; // hombros
-  const cad = { h: 0.96, z: 0.3 };
-  const inc = Math.atan2(cad.z - ch.z, ch.h - cad.h), largo = Math.hypot(ch.h - cad.h, cad.z - ch.z);
-  // Torso: se modela acostado y luego se inclina
-  const torso = (cortes) => cuerpo(cortes).rotateX(-Math.PI / 2 ).rotateX(-inc).translate(0, cad.h, cad.z);
-  a.poner(cuero, torso([
-    { z: -0.1, b: -0.11, t: 0.12, w: 0.15 }, { z: 0, b: -0.12, t: 0.13, w: 0.185, e: 2.8 }, { z: largo * 0.4, b: -0.11, t: 0.11, w: 0.165, e: 2.8 },
-    { z: largo * 0.8, b: -0.13, t: 0.13, w: 0.215, e: 2.8 }, { z: largo + 0.03, b: -0.1, t: 0.1, w: 0.18 }, { z: largo + 0.09, b: -0.06, t: 0.06, w: 0.07 }]));
-  a.poner(det, torso([{ z: largo * 0.62, b: -0.128, t: 0.128, w: 0.2, e: 2.8 }, { z: largo * 0.74, b: -0.137, t: 0.137, w: 0.218, e: 2.8 }]));
-  // Casco con visor
-  const cy = ch.h + 0.24, cz = ch.z - (dep ? 0.14 : 0.07);
-  a.poner(cuero, palo([0, ch.h, ch.z], [0, cy - 0.05, cz], 0.06));
-  a.poner(det, bola(0.142, 32).scale(0.9, 1, 1.12), [0, cy, cz]);
-  for (const x of [-1, 1]) a.poner(casco, new THREE.TorusGeometry(0.1425, 0.009, 6, 40, 2.1).rotateY(Math.PI / 2).rotateX(0.35).scale(0.9, 1, 1.12), [x * 0.045, cy, cz]);
-  a.poner(visor, new THREE.SphereGeometry(0.1445, 40, 16, 0.55, Math.PI - 1.1, 1.18, 0.6).rotateY(Math.PI).scale(0.9, 1, 1.12), [0, cy, cz]);
-  a.poner(det, cuerpo([{ z: -0.185, b: -0.115, t: -0.045, w: 0.045 }, { z: -0.12, b: -0.14, t: -0.035, w: 0.1 }, { z: 0.02, b: -0.135, t: 0, w: 0.122 }]), [0, cy, cz]);
-  a.poner(det, cuerpo([{ z: 0.03, b: 0.09, t: 0.143, w: 0.045 }, { z: 0.11, b: 0.03, t: 0.11, w: 0.06, e: 3 }, { z: 0.168, b: 0.02, t: 0.06, w: 0.05, e: 3 }]), [0, cy, cz]);
-  a.poner(negro, new THREE.TorusGeometry(0.108, 0.014, 8, 28).rotateX(Math.PI / 2), [0, cy - 0.105, cz]);
-  const man = dep ? [0.31, 0.985, -0.36] : adv ? [0.36, 1.17, -0.32] : [0.36, 1.09, -0.32];
-  const codo = dep ? [0.35, 1.02, -0.06] : [0.41, 1.16, -0.02];
-  for (const x of [-1, 1]) {
-    const e = ([px, py, pz]) => [x * px, py, pz];
-    const centro = a, brazo = new Armador(), pierna = new Armador();
-    partes.push([brazo, e([0.195, ch.h, ch.z])], [pierna, e([0.1, 0.94, 0.28])]);
-    centro.poner(cuero, bola(0.082, 16), [x * 0.195, ch.h, ch.z]);
-    brazo.poner(cuero, palo(e([0.2, ch.h, ch.z]), e(codo), 0.066, 0.052));
-    brazo.poner(cuero, bola(0.054, 14), e(codo));
-    brazo.poner(cuero, palo(e(codo), e(man), 0.053, 0.037));
-    brazo.poner(mate, bola(0.05, 14).scale(0.95, 0.85, 1.15), e(man));
-    pierna.poner(cuero, bola(0.104, 16), e([0.1, 0.94, 0.28]));
-    pierna.poner(cuero, palo(e([0.1, 0.94, 0.28]), e([0.235, 0.84, -0.12]), 0.105, 0.072));
-    pierna.poner(cuero, bola(0.078, 16), e([0.235, 0.84, -0.12]));
-    pierna.poner(det, bola(0.06, 14).scale(0.9, 1.2, 0.7), e([0.245, 0.84, -0.16]));
-    pierna.poner(cuero, palo(e([0.235, 0.84, -0.12]), e([0.185, 0.48, 0.26]), 0.074, 0.05));
-    pierna.poner(mate, cuerpo([{ z: 0.33, b: 0.4, t: 0.52, w: 0.042 }, { z: 0.24, b: 0.4, t: 0.56, w: 0.05 }, { z: 0.14, b: 0.4, t: 0.47, w: 0.045 }, { z: 0.06, b: 0.4, t: 0.44, w: 0.03 }]), [x * 0.18, 0, 0]);
-  }
-  // Cada parte gira desde su articulación, y el cuerpo entero desde la cadera
-  const articular = (malla, [px, py, pz]) => { const g = new THREE.Group(); malla.position.set(-px, -py, -pz); g.add(malla); g.position.set(px, py, pz); return g; };
-  const todo = new THREE.Group(), miembros = partes.map(([arm, eje]) => articular(arm.armar(), eje));
-  todo.add(a.armar(), ...miembros);
-  return { grupo: articular(todo, CADERA), miembros };
-}
-
-export function crearMoto(m, tipo) {
+export function crearMoto(m, tipo, ropa) {
   const col = pintura(m.pintura), det = pintura(m.acento), aro = mat(m.aro, 0.35, 0.4);
-  const raiz = new THREE.Group(), inclina = new THREE.Group(); // inclina gira sobre el punto de apoyo de las llantas
+  // inclina gira sobre las llantas; cabeceo gira sobre el eje trasero (caballito al acelerar, hundida al frenar)
+  const raiz = new THREE.Group(), inclina = new THREE.Group(), cabeceo = new THREE.Group(), todo = new THREE.Group();
   const adelante = rueda(aro, false, m.estilo === 'aventura'), atras = rueda(aro, true, m.estilo === 'aventura');
-  const { grupo, miembros } = cuerpoPiloto(m, det);
+  const piloto = crearPiloto(ropa, m.estilo), { raiz: grupo } = piloto;
   adelante.position.set(0, R, -0.72); atras.position.set(0, R, 0.71);
-  inclina.add(chasis(m, col, det, tipo), grupo, adelante, atras);
+  cabeceo.position.z = 0.71; todo.position.z = -0.71;
+  todo.add(chasis(m, col, det, tipo), grupo, adelante, atras);
+  cabeceo.add(todo); inclina.add(cabeceo);
   raiz.add(inclina, sombraPiso(0.95, 2.5));
+  let vAntes = 0, acel = 0;
   return {
-    raiz, inclina,
-    mover(dt, v, vx, caido = false) {
+    raiz, inclina, piloto,
+    mover(dt, v, vx, { caido = false, freno = false, quieto = false, mirar = 0 } = {}) {
       adelante.rotation.x -= (v * dt) / R; atras.rotation.x -= (v * dt) / R;
-      inclina.rotation.z += ((caido ? 1.4 : -vx * 0.075) - inclina.rotation.z) * Math.min(1, 9 * dt);
+      if (dt) acel += (Math.max(-20, Math.min(12, (v - vAntes) / dt)) - acel) * Math.min(1, 8 * dt);
+      vAntes = v;
+      const levanta = acel > 3 && v > 3 && v < 30 ? (m.caballito ?? 0.07) * Math.sin(((v - 3) / 27) * Math.PI) : 0;
+      cabeceo.rotation.x += (levanta + acel * 0.0012 + (quieto ? 0 : Math.sin(performance.now() / 47) * 0.0008) - cabeceo.rotation.x) * Math.min(1, 6 * dt);
+      inclina.rotation.z += ((caido ? 1.4 : quieto ? 0.045 : -vx * 0.082) - inclina.rotation.z) * Math.min(1, 9 * dt);
       raiz.rotation.y = -vx * 0.012;
+      piloto.animar(dt, { v, vx, freno, quieto, mirar });
     },
     dibujarCaida(c, s, dt) {
       const { moto, piloto: p } = c;
-      if (grupo.parent === inclina) raiz.parent.add(grupo); // se separa de la moto
+      if (grupo.parent === todo) raiz.parent.add(grupo); // se separa de la moto
+      cabeceo.rotation.x = 0;
       raiz.position.set(moto.x, moto.y + 0.17 * moto.acostada, s - moto.s);
       raiz.rotation.y = moto.giro;
       inclina.rotation.z = -c.lado * 1.42 * moto.acostada;
       adelante.rotation.x -= moto.v * dt; atras.rotation.x -= moto.v * 2 * dt;
       grupo.position.set(p.x, p.y, s - p.s);
       grupo.rotation.set(p.rx, 0, p.rz);
-      const f = Math.min(1, p.v / 12), abre = Math.min(1, c.edad * 3);
-      miembros.forEach((g, i) => g.rotation.set(abre * (i % 2 ? 0.75 : 0.5) + Math.sin(c.edad * 11 + i * 1.9) * 0.9 * f, 0, abre * (i < 2 ? -1 : 1) * (i % 2 ? 0.25 : 0.8)));
+      piloto.animar(dt, { v: p.v, caida: c });
     },
     levantar() {
-      inclina.add(grupo);
+      todo.add(grupo);
       grupo.position.set(...CADERA); grupo.rotation.set(0, 0, 0);
-      for (const g of miembros) g.rotation.set(0, 0, 0);
-      raiz.position.set(0, 0, 0); raiz.rotation.y = 0; inclina.rotation.z = 0;
+      raiz.position.set(0, 0, 0); raiz.rotation.y = 0; inclina.rotation.z = 0; vAntes = acel = 0;
     },
   };
 }

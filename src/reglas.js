@@ -6,13 +6,27 @@ export const V_TRAFICO = 24;
 export const V_MIN = 26; // frenar no baja de aquí: así ningún carro te alcanza por detrás
 
 export const MOTOS = [
-  { nombre: 'Yamaha MT-09', vmax: 62, acel: 8.8, manejo: 8.2, estilo: 'naked', pintura: '#32383e', acento: '#00c8dc', aro: '#00c8dc', horquilla: '#b98a3c', cilindros: 3 },
+  { nombre: 'Yamaha MT-09', vmax: 62, acel: 8.8, manejo: 8.2, estilo: 'naked', pintura: '#32383e', acento: '#00c8dc', aro: '#00c8dc', horquilla: '#b98a3c', cilindros: 3, caballito: 0.2 },
   { nombre: 'Yamaha R1', vmax: 74, acel: 9.4, manejo: 6.8, estilo: 'deportiva', pintura: '#0b3fbf', acento: '#0a0d14', aro: '#1450d8', horquilla: '#c79a45', cilindros: 4 },
   { nombre: 'BMW S1000RR', vmax: 75, acel: 9.6, manejo: 7.0, estilo: 'deportiva', pintura: '#f1f3f5', acento: '#15171a', aro: '#1a1c1f', horquilla: '#c79a45', cilindros: 4, franjas: ['#6cb7e6', '#1f2f86', '#d3202a'], aletas: true },
   { nombre: 'Kawasaki Z900', vmax: 65, acel: 8.4, manejo: 7.7, estilo: 'naked', pintura: '#3fae1d', acento: '#15181a', aro: '#1b1e20', horquilla: '#2a2d30', cilindros: 4 },
   { nombre: 'Honda Africa Twin', vmax: 56, acel: 7.6, manejo: 9.2, estilo: 'aventura', pintura: '#c9181e', acento: '#f0f2f3', aro: '#c79a45', horquilla: '#c79a45', cilindros: 2 },
 ];
 export const ESCAPES = ['De serie', 'Deportivo de carbono', 'Doble de titanio'];
+
+// ---------- Ropero del piloto: cada opción se guarda como el número de su lugar en la lista ----------
+export const COLORES = ['#f4f5f6', '#17191c', '#c9181e', '#f26b21', '#f2b705', '#3fae1d', '#00c8dc', '#1450d8', '#6b3fd4', '#ec5fa0', '#7d858c', '#5a3b28'];
+export const PIEL = ['#f6d3ba', '#e8b48f', '#cf9568', '#a86f45', '#7c4c2c', '#4c2e1c'];
+export const PELO = ['#17120f', '#4a2d1b', '#8a5a2f', '#d9b36a', '#b3432a', '#d9d9dc', '#ec5fa0', '#1450d8'];
+export const ROPERO = [
+  ['casco', 'Casco', COLORES], ['diseno', 'Diseño del casco', ['Liso', 'Franjas', 'Rayos', 'Estrellas']], ['casco2', 'Color del diseño', COLORES],
+  ['visor', 'Visor', ['Transparente', 'Oscuro', 'Espejo', 'Levantado']], ['piel', 'Piel', PIEL],
+  ['pelo', 'Pelo', ['Recogido', 'Cola', 'Suelto']], ['peloColor', 'Color del pelo', PELO], ['cuerpo', 'Contextura', ['Delgada', 'Media', 'Fuerte']],
+  ['ropa', 'Arriba', ['Traje de cuero', 'Buzo', 'Camiseta']], ['ropaColor', 'Color de arriba', COLORES], ['detalle', 'Color de los detalles', COLORES],
+  ['abajo', 'Abajo', ['Cuero', 'Jean', 'Short']], ['abajoColor', 'Color de abajo', COLORES], ['numero', 'Número', Array.from({ length: 100 }, (_, i) => String(i))],
+];
+const PILOTO = { casco: 0, diseno: 2, casco2: 2, visor: 0, piel: 2, pelo: 0, peloColor: 0, cuerpo: 1, ropa: 0, ropaColor: 1, detalle: 6, abajo: 0, abajoColor: 1, numero: 9 };
+export const leerPiloto = (d) => Object.fromEntries(ROPERO.map(([k, , lista]) => [k, Number.isInteger(d?.[k]) && lista[d[k]] ? d[k] : PILOTO[k]]));
 
 export const MODELOS = [
   { tipo: 'sedan', ancho: 1.8, largo: 4.5, alto: 1.45 },
@@ -56,14 +70,16 @@ export function crearTrafico(semilla) {
 
 export const curva = (s) => (Math.sin(s / 260) * 0.6 + Math.sin(s / 113 + 1) * 0.4) / 520;
 
-export const nuevoPiloto = () => ({ s: 0, x: 0, v: 0, vx: 0, inmune: 0 });
+export const nuevoPiloto = () => ({ s: 0, x: 0, v: 0, vx: 0, giro: 0, inmune: 0 });
 
 // dir: -1 izquierda, 1 derecha
 export function avanzar(p, moto, dir, freno, dt) {
   if (freno && p.v > V_MIN) p.v = Math.max(V_MIN, p.v - 16 * dt);
   else p.v += moto.acel * (1 - (p.v / moto.vmax) ** 2) * dt;
   const empuje = curva(p.s) * p.v * p.v * 0.12; // la curva te saca hacia afuera
-  p.vx += (dir * moto.manejo * Math.min(1, p.v / 12) - p.vx) * Math.min(1, 6 * dt);
+  // Primero se inclina la moto y después cambia de rumbo, como en una de verdad
+  p.giro += (dir - p.giro) * Math.min(1, 11 * dt);
+  p.vx += (p.giro * moto.manejo * Math.min(1, p.v / 12) - p.vx) * Math.min(1, 9 * dt);
   p.x += (p.vx - empuje) * dt;
   if (Math.abs(p.x) > BORDE) {
     p.x = Math.sign(p.x) * BORDE;
@@ -133,6 +149,7 @@ export function leerJugador(d) {
     nombre: String(d?.nombre ?? '').trim().slice(0, 12) || 'Piloto',
     moto: MOTOS[d?.moto] ? Number(d.moto) : 0,
     escape: ESCAPES[d?.escape] ? Number(d.escape) : 0,
+    piloto: leerPiloto(d?.piloto),
     corriendo: d?.corriendo === true,
   };
 }

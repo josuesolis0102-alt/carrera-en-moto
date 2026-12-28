@@ -1,0 +1,44 @@
+# Carrera en moto
+
+Juégalo aquí: https://josuesolis0102-alt.github.io/carrera-en-moto/
+
+Juego de motos en 3D para el navegador: celular, tablet o computadora. Cuatro motos (Yamaha MT-09, Yamaha R1, Kawasaki Z900 y Honda Africa Twin), modo solo y carreras en línea de hasta 4 personas.
+
+## Jugar en esta computadora
+
+Necesita Node 24 o más.
+
+```powershell
+npm install
+npm start
+```
+
+Abre http://localhost:8010. Un celular en el mismo Wi-Fi entra con la dirección IP de la computadora, por ejemplo `http://192.168.1.20:8010`.
+
+## Carreras en línea
+
+1. Copia `.env.example` como `.env`.
+2. Pon la URL y la clave **anon / publishable** de un proyecto de Supabase. Nunca la `service_role`.
+3. Vuelve a correr `npm start`.
+
+Usa Supabase Realtime y no crea tablas ni guarda datos. El plan gratis alcanza más o menos para una carrera de 4 personas a la vez.
+
+## Sin internet en iPhone
+
+Funciona cuando el juego está publicado con `https`. Abre el link en Safari, toca Compartir y luego "Agregar a inicio". Ábrelo una vez con internet desde ese ícono; después el modo solo funciona sin conexión.
+
+## Publicar
+
+Cada cambio en `main` se publica solo en GitHub Pages (`.github/workflows/publicar.yml`). Para activar las carreras en línea, agrega los secretos `SUPABASE_URL` y `SUPABASE_ANON_KEY` en Settings → Secrets and variables → Actions y vuelve a correr "Publicar".
+
+## Código
+
+| Archivo | Qué hace |
+|---|---|
+| `src/reglas.js` | Reglas, motos y tráfico, sin gráficos. Pruebas: `npm test` |
+| `src/motos.js`, `src/carros.js`, `src/formas.js` | Modelos 3D |
+| `src/mundo.js` | Cielo, carretera y paisaje |
+| `src/online.js` | Salas en vivo |
+| `src/juego.js`, `src/index.html` | Controles, cámara y pantallas |
+| `public/` | Ícono y modo sin internet |
+| `version-1.html` | La primera versión, en 2D |

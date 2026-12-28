@@ -1,0 +1,95 @@
+// Herramientas para modelar: cada vehículo se arma con piezas y se une por material, para dibujar rápido en celulares.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+// Cuerpo suave a partir de cortes a lo largo de z: {z, b: abajo, t: arriba, w: medio ancho, e: qué tan cuadrado, k: cuánto se angosta arriba}
+export function cuerpo(cortes, lados = 28) {
+  const pos = [], idx = [];
+  const anillo = ({ z, b, t, w, e = 2.5, k = 0 }) => {
+    for (let i = 0; i < lados; i++) {
+      const a = (i / lados) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+      const y = Math.sign(s) * Math.abs(s) ** (2 / e);
+      pos.push(w * Math.sign(c) * Math.abs(c) ** (2 / e) * (1 - (k * (y + 1)) / 2), (b + t) / 2 + ((t - b) / 2) * y, z);
+    }
+  };
+  cortes.forEach(anillo);
+  for (let j = 0; j < cortes.length - 1; j++) for (let i = 0; i < lados; i++) {
+    const a = j * lados + i, b = j * lados + ((i + 1) % lados);
+    idx.push(a, b, a + lados, b, b + lados, a + lados);
+  }
+  for (const punta of [0, cortes.length - 1]) { // tapas con sus propios vértices, para que el borde se vea nítido
+    const inicio = pos.length / 3;
+    anillo(cortes[punta]);
+    pos.push(0, (cortes[punta].b + cortes[punta].t) / 2, cortes[punta].z);
+    for (let i = 0; i < lados; i++) {
+      const a = inicio + i, b = inicio + ((i + 1) % lados);
+      idx.push(...(punta ? [a, b, inicio + lados] : [b, a, inicio + lados]));
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
+  g.setIndex(idx);
+  // Los cortes pueden ir hacia adelante o hacia atrás; las caras siempre miran hacia afuera.
+  if (cortes.at(-1).z < cortes[0].z) for (let i = 0; i < idx.length; i += 3) g.index.array.set([idx[i + 1], idx[i]], i);
+  g.computeVertexNormals();
+  return g;
+}
+
+export const caja = (x, y, z) => new THREE.BoxGeometry(x, y, z);
+export const cilindro = (r, h, n = 20, r2 = r) => new THREE.CylinderGeometry(r, r2, h, n);
+export const bola = (r, n = 20) => new THREE.SphereGeometry(r, n, n);
+export const tubo = (puntos, r, n = 10) => new THREE.TubeGeometry(
+  new THREE.CatmullRomCurve3(puntos.map((p) => new THREE.Vector3(...p))), puntos.length * 6, r, n);
+export function palo(a, b, r, r2 = r) {
+  const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A);
+  const g = new THREE.CylinderGeometry(r2, r, d.length(), 14);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
+  return g.translate(...A.add(B).multiplyScalar(0.5).toArray());
+}
+
+export class Armador {
+  piezas = new Map();
+  poner(material, geo, [x, y, z] = [0, 0, 0], [rx, ry, rz] = [0, 0, 0]) {
+    geo.applyMatrix4(new THREE.Matrix4().compose(
+      new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1)));
+    if (!this.piezas.has(material)) this.piezas.set(material, []);
+    this.piezas.get(material).push(geo.index ? geo.toNonIndexed() : geo);
+    return this;
+  }
+  armar() {
+    const g = new THREE.Group();
+    for (const [material, geos] of this.piezas) {
+      const m = new THREE.Mesh(mergeGeometries(geos), material);
+      m.castShadow = !material.transparent;
+      m.receiveShadow = true;
+      g.add(m);
+    }
+    return g;
+  }
+}
+
+export const mat = (color, roughness = 0.5, metalness = 0, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
+export const luz = (color, fuerza) => mat(color, 0.4, 0, { emissive: color, emissiveIntensity: fuerza });
+export const pintura = (color) => new THREE.MeshPhysicalMaterial({ color, roughness: 0.38, metalness: 0.35, clearcoat: 1, clearcoatRoughness: 0.06 });
+
+export function lienzo(ancho, alto, dibujar) {
+  const c = document.createElement('canvas');
+  c.width = ancho; c.height = alto;
+  dibujar(c.getContext('2d'));
+  return c;
+}
+
+// Sombra suave pegada al piso: asienta los vehículos aunque el celular no pueda con sombras reales.
+let texSombra;
+export function sombraPiso(ancho, largo) {
+  texSombra ??= new THREE.CanvasTexture(lienzo(128, 128, (c) => {
+    const g = c.createRadialGradient(64, 64, 10, 64, 64, 64);
+    g.addColorStop(0, 'rgba(0,0,0,.85)'); g.addColorStop(0.55, 'rgba(0,0,0,.5)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = g; c.fillRect(0, 0, 128, 128);
+  }));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(ancho, largo), new THREE.MeshBasicMaterial({ map: texSombra, transparent: true, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2;
+  m.position.y = 0.02;
+  return m;
+}

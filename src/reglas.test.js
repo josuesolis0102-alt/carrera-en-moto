@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { avanzar, choca, crearTrafico, leerEstado, leerJugador, META, MOTOS, nuevoPiloto, V_MIN, V_TRAFICO } from './reglas.js';
+
+test('misma semilla, mismo tráfico, aunque los jugadores vayan a distinto ritmo', () => {
+  const a = crearTrafico(7), b = crearTrafico(7), vistosA = new Map(), vistosB = new Map();
+  const id = (c) => c.fila + '-' + c.carril;
+  for (let t = 0; t < 60; t += 0.1) {
+    a(t * 60, t).forEach((c) => vistosA.set(id(c), c));
+    b(t * 40, t).forEach((c) => vistosB.set(id(c), c));
+  }
+  assert.ok(vistosB.size > 20);
+  for (const [k, c] of vistosB) assert.deepEqual(vistosA.get(k), c);
+});
+
+test('siempre queda un carril libre', () => {
+  const filas = {};
+  for (const c of crearTrafico(3)(20000, 0).concat(crearTrafico(3)(0, 0))) (filas[c.fila] ??= new Set()).add(c.carril);
+  for (const f of Object.values(filas)) assert.ok(f.size < 3);
+});
+
+test('todas las motos pueden terminar la carrera sin chocar', () => {
+  for (const moto of MOTOS) for (let semilla = 1; semilla <= 15; semilla++) {
+    const p = nuevoPiloto(), trafico = crearTrafico(semilla);
+    let t = 0;
+    for (; p.s < META; t += 1 / 60) {
+      assert.ok(t < 200);
+      const carros = trafico(p.s, t);
+      const delante = carros.filter((c) => c.s0 + V_TRAFICO * t > p.s - 8);
+      const fila = Math.min(...delante.map((c) => c.fila));
+      const usados = delante.filter((c) => c.fila === fila);
+      const libres = [0, 1, 2].filter((n) => !usados.some((c) => c.carril === n)).map((n) => (n - 1) * 3.5);
+      const x = libres.sort((m, n) => Math.abs(m - p.x) - Math.abs(n - p.x))[0];
+      const falta = Math.min(...usados.map((c) => c.s0)) + V_TRAFICO * t - p.s;
+      const dir = Math.max(-1, Math.min(1, (x - p.x) * 2));
+      avanzar(p, moto, dir, Math.abs(x - p.x) > 1 && falta < 45, 1 / 60);
+      assert.ok(!choca(p, carros, t), `${moto.nombre}, semilla ${semilla}, ${Math.round(p.s)} m`);
+    }
+  }
+});
+
+test('frenar no baja de la velocidad mínima', () => {
+  const p = { ...nuevoPiloto(), v: 50 };
+  for (let i = 0; i < 600; i++) avanzar(p, MOTOS[0], 0, true, 1 / 60);
+  assert.ok(p.v >= V_MIN && p.v < V_MIN + 1);
+});
+
+test('los datos raros de otros jugadores se descartan o se corrigen', () => {
+  assert.equal(leerEstado({ s: 'x', x: 0, v: 1 }), null);
+  assert.equal(leerEstado(null), null);
+  assert.equal(leerEstado({ s: 1e9, x: 99, v: 1 }).x, 6.1);
+  assert.deepEqual(leerJugador({ nombre: ' ', moto: 99 }), { nombre: 'Piloto', moto: 0, corriendo: false });
+});

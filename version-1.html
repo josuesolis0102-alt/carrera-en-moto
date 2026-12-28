@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Carrera en moto</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { height: 100dvh; display: grid; place-items: center; overflow: hidden; background: #0d1b1e;
+    color: #fff; font-family: system-ui, sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; }
+  main { position: relative; width: min(100vw, 56.25dvh); aspect-ratio: 9 / 16; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #marcador { position: absolute; inset: 12px 16px auto; display: flex; justify-content: space-between;
+    font-weight: 800; font-size: 20px; font-variant-numeric: tabular-nums; text-shadow: 0 2px 4px #000; }
+  #panel { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 16px; padding: 24px; text-align: center; background: #0d1b1ed9; }
+  #panel[hidden] { display: none; }
+  h1 { font-size: 38px; line-height: 1.05; font-style: italic; font-weight: 900; }
+  p { font-size: 18px; line-height: 1.45; }
+  button { padding: 16px 36px; border: 0; border-radius: 14px; background: #ffc928; color: #1d1600;
+    font: 800 20px system-ui, sans-serif; cursor: pointer; }
+  button:focus-visible { outline: 4px solid #fff; outline-offset: 3px; }
+</style>
+</head>
+<body>
+<main>
+  <canvas id="lienzo" role="img" aria-label="Carretera de tres carriles con tu moto"></canvas>
+  <div id="marcador"><span id="metros">0 m</span><span id="record"></span></div>
+  <div id="panel">
+    <h1 id="titulo">Carrera en moto</h1>
+    <p id="texto" aria-live="polite">Esquiva los carros.<br>Toca el lado izquierdo o derecho de la pantalla, o usa las flechas del teclado.</p>
+    <button id="jugar">Jugar</button>
+  </div>
+</main>
+<script>
+const ANCHO = 360, ALTO = 640, MOTO_Y = 520;
+const $ = id => document.getElementById(id);
+const lienzo = $('lienzo'), c = lienzo.getContext('2d');
+const centro = carril => 80 + carril * 100;
+
+// El navegador puede bloquear el guardado; el juego sigue igual, solo sin récord guardado.
+let record = 0;
+try { record = Number(localStorage.getItem('moto:record')) || 0; } catch {}
+
+let jugando = false, carril, x, carros, distancia, velocidad, faltaFila;
+
+function reiniciar() {
+  carril = 1; x = centro(1); carros = []; distancia = 0; velocidad = 260; faltaFila = 0;
+}
+
+// Uno o dos carros por fila: siempre queda al menos un carril libre.
+function nuevaFila() {
+  const carriles = [0, 1, 2];
+  carriles.splice(Math.floor(Math.random() * 3), 1);
+  if (Math.random() < 0.5) carriles.splice(Math.floor(Math.random() * 2), 1);
+  return carriles.map(n => {
+    const bus = Math.random() < 0.2;
+    return { carril: n, y: -80, alto: bus ? 130 : 86, bus,
+      color: bus ? '#2f7fd6' : ['#ffc928', '#e8493f', '#eef2f3', '#9a6be0'][Math.floor(Math.random() * 4)] };
+  });
+}
+for (let i = 0; i < 200; i++) {
+  const n = new Set(nuevaFila().map(a => a.carril)).size;
+  console.assert(n === 1 || n === 2, 'Fila sin carril libre');
+}
+
+function mover(lado) {
+  if (jugando) carril = Math.max(0, Math.min(2, carril + lado));
+}
+
+function paso(dt) {
+  velocidad = Math.min(700, velocidad + 6 * dt);
+  const avance = velocidad * dt;
+  distancia += avance;
+  x += (centro(carril) - x) * Math.min(1, 14 * dt);
+  faltaFila -= avance;
+  if (faltaFila <= 0) {
+    carros.push(...nuevaFila());
+    faltaFila = 230 + velocidad * 0.45; // más rápido = más espacio para reaccionar
+  }
+  for (const a of carros) a.y += avance;
+  carros = carros.filter(a => a.y < ALTO + 100);
+  // Zona de choque un poco menor que el dibujo, para que un roce no cuente.
+  if (carros.some(a => Math.abs(centro(a.carril) - x) < 36 && Math.abs(a.y - MOTO_Y) < a.alto / 2 + 28)) chocar();
+}
+
+function chocar() {
+  jugando = false;
+  const metros = Math.floor(distancia / 20), nuevo = metros > record;
+  if (nuevo) {
+    record = metros;
+    try { localStorage.setItem('moto:record', record); } catch {}
+  }
+  $('titulo').textContent = nuevo ? '¡Nuevo récord!' : '¡Chocaste!';
+  $('texto').textContent = `Recorriste ${metros} m. Tu récord es ${record} m.`;
+  $('jugar').textContent = 'Jugar otra vez';
+  $('panel').hidden = false;
+  $('jugar').focus();
+}
+
+function caja(cx, cy, w, h, r, color) {
+  c.fillStyle = color;
+  c.beginPath(); c.roundRect(cx - w / 2, cy - h / 2, w, h, r); c.fill();
+}
+
+function dibujarCarro(a) {
+  const cx = centro(a.carril), h = a.alto, arriba = a.y - h / 2, abajo = a.y + h / 2;
+  caja(cx + 4, a.y + 5, 56, h, 12, '#0005');
+  caja(cx, a.y, 54, h, a.bus ? 7 : 13, a.color);
+  caja(cx, arriba + (a.bus ? 14 : 25), 42, 13, 4, '#17303a');
+  caja(cx, abajo - 14, 40, 9, 3, '#17303a');
+  if (a.bus) for (let i = 0; i < 3; i++) caja(cx, a.y - 24 + i * 24, 34, 12, 3, '#ffffff40');
+  else caja(cx, a.y + 4, 38, 26, 6, '#ffffff38');
+  caja(cx - 19, abajo - 3, 11, 5, 2, '#ff3b30');
+  caja(cx + 19, abajo - 3, 11, 5, 2, '#ff3b30');
+}
+
+function dibujarMoto() {
+  c.save();
+  c.translate(x, MOTO_Y);
+  c.rotate((centro(carril) - x) * 0.004);
+  const luz = c.createLinearGradient(0, -35, 0, -190);
+  luz.addColorStop(0, '#fff3b866'); luz.addColorStop(1, '#fff3b800');
+  c.fillStyle = luz;
+  c.beginPath(); c.moveTo(-6, -32); c.lineTo(-42, -190); c.lineTo(42, -190); c.lineTo(6, -32); c.fill();
+  caja(0, -26, 10, 26, 5, '#111');
+  caja(0, 28, 12, 28, 5, '#111');
+  caja(0, 2, 18, 52, 9, '#16c784');
+  caja(0, -18, 40, 5, 2, '#d5dee0');
+  caja(0, 8, 32, 24, 10, '#f26b21');
+  caja(0, -1, 21, 23, 10, '#fff');
+  caja(0, -7, 16, 7, 3, '#17303a');
+  caja(0, 38, 10, 5, 2, '#ff3b30');
+  c.restore();
+}
+
+function dibujar() {
+  const escala = lienzo.width / ANCHO;
+  c.setTransform(escala, 0, 0, escala, 0, 0);
+  c.fillStyle = '#1f6b4a'; c.fillRect(0, 0, ANCHO, ALTO);
+  c.fillStyle = '#18583c';
+  for (let y = distancia % 80 - 80; y < ALTO; y += 80) c.fillRect(0, y, ANCHO, 40);
+  c.fillStyle = '#343b41'; c.fillRect(28, 0, 304, ALTO);
+  c.fillStyle = '#ffc928'; c.fillRect(31, 0, 4, ALTO); c.fillRect(325, 0, 4, ALTO);
+  c.fillStyle = '#e4e9ea';
+  for (let y = distancia % 70 - 70; y < ALTO; y += 70) { c.fillRect(128, y, 4, 36); c.fillRect(228, y, 4, 36); }
+  carros.forEach(dibujarCarro);
+  dibujarMoto();
+  $('metros').textContent = Math.floor(distancia / 20) + ' m';
+  $('record').textContent = 'Récord ' + record + ' m';
+}
+
+function ajustar() {
+  lienzo.width = lienzo.clientWidth * devicePixelRatio;
+  lienzo.height = lienzo.clientHeight * devicePixelRatio;
+}
+
+let antes = 0;
+function cuadro(ahora) {
+  // Con tope: al volver de otra pestaña el juego no da un salto.
+  const dt = Math.min(0.033, (ahora - antes) / 1000);
+  antes = ahora;
+  if (jugando) paso(dt);
+  dibujar();
+  requestAnimationFrame(cuadro);
+}
+
+$('jugar').addEventListener('click', () => { reiniciar(); $('panel').hidden = true; jugando = true; });
+addEventListener('pointerdown', e => mover(e.clientX < innerWidth / 2 ? -1 : 1));
+addEventListener('keydown', e => {
+  if (e.repeat) return;
+  if (e.key === 'ArrowLeft') mover(-1);
+  if (e.key === 'ArrowRight') mover(1);
+});
+addEventListener('resize', ajustar);
+
+ajustar();
+reiniciar();
+requestAnimationFrame(cuadro);
+</script>
+</body>
+</html>

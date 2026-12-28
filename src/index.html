@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e1214">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icono.png">
+<link rel="icon" href="icono.png">
+<title>Carrera en moto</title>
+<style>
+  :root { --cian: #00d0e4; --tinta: #0e1214; --linea: #ffffff26; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; overflow: hidden; background: #8fa6b5; color: #fff; font: 16px/1.4 "Barlow Condensed", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif;
+    touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  [hidden] { display: none !important; }
+  button, input { font: inherit; color: inherit; }
+  button { min-height: 48px; padding: 10px 20px; border: 1px solid var(--linea); border-radius: 6px; background: #ffffff14; font-weight: 700; font-size: 18px; cursor: pointer; touch-action: manipulation; }
+  button.fuerte { background: var(--cian); color: #04191c; border-color: transparent; }
+  button:disabled { opacity: .45; cursor: default; }
+  :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  input { width: 100%; min-height: 48px; padding: 8px 12px; border: 1px solid #ffffff59; border-radius: 6px; background: #0006; font-size: 18px; user-select: text; -webkit-user-select: text; }
+  label { display: block; font-size: 15px; color: #ffffffc9; }
+
+  .panel { position: fixed; z-index: 2; background: #0e1214e6; overflow-y: auto; touch-action: pan-y; display: flex; flex-direction: column; gap: 12px;
+    left: 0; right: 0; bottom: 0; max-height: 62%; padding: 18px max(18px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); }
+  .panel h1 { font-size: 32px; line-height: 1; font-weight: 800; }
+  .fila { display: flex; gap: 10px; } .fila > * { flex: 1; min-width: 0; }
+  .motos { display: flex; align-items: center; gap: 10px; }
+  .motos button { width: 52px; padding: 0; font-size: 26px; flex: none; }
+  .motos h1 { flex: 1; text-align: center; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; align-items: center; font-size: 16px; }
+  dd { height: 6px; background: #ffffff24; } dd i { display: block; height: 100%; background: var(--cian); transition: width .25s; }
+  .nota { color: #ffffffc9; font-size: 16px; }
+  .codigo { font-size: 44px; line-height: 1; font-weight: 800; letter-spacing: .14em; user-select: text; -webkit-user-select: text; }
+  ol { padding: 0; list-style: none; font-size: 18px; } ol li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--linea); }
+  li.yo { color: var(--cian); font-weight: 700; }
+  @media (orientation: landscape) { .panel { top: 0; right: auto; width: min(400px, 48%); max-height: none; justify-content: center; justify-content: safe center; } }
+  @media (orientation: landscape) and (max-height: 430px) { .panel { gap: 8px; padding-top: 10px; padding-bottom: 10px; } .panel h1 { font-size: 26px; } button, input { min-height: 42px; padding-block: 6px; } }
+
+  #hud { position: fixed; inset: 0; z-index: 1; pointer-events: none; font-variant-numeric: tabular-nums; text-shadow: 0 1px 5px #000b; padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  #arriba { display: flex; justify-content: space-between; align-items: flex-start; font-weight: 700; font-size: 22px; line-height: 1.15; }
+  #arriba small { display: block; font-size: 16px; font-weight: 600; }
+  #salir { pointer-events: auto; background: #0e121499; min-height: 44px; }
+  #puestos { width: 180px; margin-top: 8px; } #puestos li { font-size: 16px; padding: 2px 0; border: 0; }
+  #tablero { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); text-align: right; }
+  #kmh { font-size: 72px; line-height: .85; font-weight: 800; } #tablero span { font-size: 18px; font-weight: 700; }
+  #rpm { width: 150px; height: 7px; background: #0007; margin-top: 6px; } #rpm i { display: block; height: 100%; background: var(--cian); transform-origin: left; }
+  #freno { pointer-events: auto; position: absolute; left: max(16px, env(safe-area-inset-left)); bottom: max(14px, env(safe-area-inset-bottom)); width: 92px; height: 92px; border-radius: 50%; background: #0e121499; padding: 0; touch-action: none; }
+  #freno.on { background: #d3241d; }
+  @media (hover: hover) and (pointer: fine) { #freno { display: none; } }
+  #aviso { position: absolute; left: 0; right: 0; top: 24%; text-align: center; font-weight: 800; font-size: 34px; }
+  #aviso.cuenta { font-size: 130px; line-height: 1; }
+  #cargando { position: fixed; inset: 0; z-index: 3; display: grid; place-items: center; background: var(--tinta); font-size: 22px; padding: 24px; text-align: center; }
+</style>
+</head>
+<body>
+<canvas id="lienzo" role="img" aria-label="Carretera en 3D con tu moto"></canvas>
+
+<div id="hud" hidden>
+  <div id="arriba"><div><span id="avance"></span><small id="detalle"></small><ol id="puestos"></ol></div><button id="salir">Salir</button></div>
+  <div id="aviso" aria-live="assertive"></div>
+  <button id="freno">Freno</button>
+  <div id="tablero"><div id="kmh">0</div><span>km/h, marcha <b id="marcha">1</b></span><div id="rpm"><i></i></div></div>
+</div>
+
+<section class="panel" id="menu" hidden>
+  <div class="motos"><button id="antes" aria-label="Moto anterior">‹</button><h1 id="nombreMoto" aria-live="polite"></h1><button id="despues" aria-label="Moto siguiente">›</button></div>
+  <dl><dt>Velocidad</dt><dd><i id="bVel"></i></dd><dt>Aceleración</dt><dd><i id="bAce"></i></dd><dt>Agilidad</dt><dd><i id="bAgi"></i></dd></dl>
+  <div class="fila"><button id="solo" class="fuerte">Jugar solo</button><button id="linea">Jugar en línea</button></div>
+  <p class="nota" id="notaMenu"></p>
+</section>
+
+<section class="panel" id="conectar" hidden>
+  <h1>Jugar en línea</h1>
+  <label>Tu nombre<input id="nombre" maxlength="12" autocomplete="off"></label>
+  <button id="crear" class="fuerte">Crear una sala</button>
+  <form class="fila" id="unirse"><input id="codigo" aria-label="Código de la sala" placeholder="Código" maxlength="5" autocapitalize="characters" autocomplete="off"><button>Entrar</button></form>
+  <p class="nota" id="notaConectar" role="alert"></p>
+  <button id="volver">Volver</button>
+</section>
+
+<section class="panel" id="sala" hidden>
+  <div><p class="nota">Código de la sala</p><p class="codigo" id="codigoSala"></p></div>
+  <ol id="lista"></ol>
+  <p class="nota" id="notaSala" aria-live="polite"></p>
+  <div class="fila"><button id="empezar" class="fuerte">Empezar carrera</button><button id="invitar">Invitar</button></div>
+  <button id="dejar">Salir de la sala</button>
+</section>
+
+<section class="panel" id="fin" hidden>
+  <h1 id="tituloFin"></h1><p class="nota" id="textoFin"></p>
+  <div class="fila"><button id="otra" class="fuerte">Jugar otra vez</button><button id="alMenu">Cambiar moto</button></div>
+</section>
+
+<div id="cargando">Preparando las motos…</div>
+<script>/*JUEGO*/</script>
+</body>
+</html>

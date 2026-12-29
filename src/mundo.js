@@ -3,10 +3,11 @@ import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { caja, cilindro, lienzo, mat } from './formas.js';
+import { crearNubes, crearSonda } from './efectos.js';
 import { azar, CADA_RADAR, curva, LIMITE_KMH, META } from './reglas.js';
 
 // Las curvas se hacen al dibujar: cada vértice se corre según lo lejos que está de la cámara.
-const dobla = { value: new THREE.Vector2() };
+export const dobla = { value: new THREE.Vector2() };
 THREE.Material.prototype.onBeforeCompile = function (shader) {
   if (this.isMeshDepthMaterial || this.userData.recto) return; // las sombras se calculan sin doblar
   shader.uniforms.uDobla = dobla;
@@ -59,7 +60,13 @@ function asfalto() {
     grano(c, W, H, 9000, ['rgba(60,60,62,.5)'], 2.5); // pintura gastada
   });
   const relieve = lienzo(512, 512, (c) => { c.fillStyle = '#808080'; c.fillRect(0, 0, 512, 512); grano(c, 512, 512, 60000, ['#5a5a5a', '#a8a8a8', '#707070', '#959595'], 1.6); });
-  return { map: textura(base, 1, 1), bumpMap: textura(relieve, 5, 4, false) };
+  // Las huellas y la pintura están más pulidas que el resto
+  const pulido = lienzo(512, 256, (c) => {
+    c.fillStyle = '#e6e6e6'; c.fillRect(0, 0, 512, 256);
+    for (const x of [-7, -3.5, 0, 3.5, 7]) for (const l of [-0.75, 0.75]) { const cx = ((10.5 + x + l) / 21) * 512, g = c.createLinearGradient(cx - 14, 0, cx + 14, 0); g.addColorStop(0, 'rgba(130,130,130,0)'); g.addColorStop(0.5, 'rgba(130,130,130,.9)'); g.addColorStop(1, 'rgba(130,130,130,0)'); c.fillStyle = g; c.fillRect(cx - 14, 0, 28, 256); }
+    grano(c, 512, 256, 9000, ['rgba(255,255,255,.2)', 'rgba(60,60,60,.16)'], 3);
+  });
+  return { map: textura(base, 1, 1), roughnessMap: textura(pulido, 1, 1, false), bumpMap: textura(relieve, 5, 4, false) };
 }
 
 const alto = (x, z) => {
@@ -157,7 +164,7 @@ function montanas() {
     const m = new THREE.BufferGeometry();
     m.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); m.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     m.setIndex(idx); m.computeVertexNormals();
-    g.add(new THREE.Mesh(m, new THREE.MeshLambertMaterial({ color: '#8b7f9c', vertexColors: true, fog: false, side: THREE.DoubleSide })));
+    g.add(new THREE.Mesh(m, new THREE.MeshLambertMaterial({ color: '#8b7f9c', emissive: '#4b4058', emissiveIntensity: 0.55, vertexColors: true, fog: false, side: THREE.DoubleSide })));
   };
   cordillera(1500, 330, '#8ba0ae', '#a3b2bd', 2);
   cordillera(1050, 170, '#6f8578', '#8b9b90', 5);
@@ -173,7 +180,7 @@ function montanas() {
   }
   cono.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   cono.computeVertexNormals();
-  const volcan = new THREE.Mesh(cono, new THREE.MeshLambertMaterial({ color: '#b79fae', vertexColors: true, fog: false }));
+  const volcan = new THREE.Mesh(cono, new THREE.MeshLambertMaterial({ color: '#b79fae', emissive: '#5a4a5e', emissiveIntensity: 0.4, vertexColors: true, fog: false }));
   volcan.position.set(620, 205, -1750);
   g.add(volcan);
   return g;
@@ -196,36 +203,33 @@ const palmera = () => planta(7.5, 10, 3, (c) => {
   }
 });
 
-export function crearMundo(renderer) {
+export function crearMundo(renderer, celular, rapido) {
   const escena = new THREE.Scene();
   escena.fog = new THREE.Fog('#a58d90', 110, 640);
   const dirSol = new THREE.Vector3(-0.62, 0.62, 0.6).normalize(), ocaso = new THREE.Vector3(0.3, 0.045, -1).normalize(); // la luz llega de atrás; el sol se pone al frente
   const cielo = new Sky();
   cielo.scale.setScalar(6000);
   const u = cielo.material.uniforms;
-  u.sunPosition.value.copy(ocaso); u.rayleigh.value = 2; u.mieCoefficient.value = 0.014; u.cloudCoverage.value = 0.42; u.cloudDensity.value = 0.5;
+  u.sunPosition.value.copy(ocaso); u.rayleigh.value = 2; u.mieCoefficient.value = 0.014; u.cloudCoverage.value = 0; u.cloudDensity.value = 0;
   u.showSunDisc.value = 0;
-  const pmrem = new THREE.PMREMGenerator(renderer), aparte = new THREE.Scene();
-  const piso = new THREE.Mesh(new THREE.CircleGeometry(900, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#5d6052' }));
-  piso.position.y = -6;
-  aparte.add(cielo, piso);
-  escena.environment = pmrem.fromScene(aparte, 0, 0.1, 8000).texture;
-  escena.environmentIntensity = 1.5;
+  const nubes = crearNubes(renderer, new THREE.Vector3(0.3, 0.13, -1).normalize(), celular), sonda = crearSonda(renderer, escena, celular);
+  escena.environmentIntensity = 1.15;
   u.showSunDisc.value = 1;
-  escena.add(cielo);
+  escena.add(cielo, nubes.domo);
 
+  const FOCO = celular ? -18 : -36; // centro de la zona con sombras
   const sol = new THREE.DirectionalLight('#ffd9c0', 2.6);
-  sol.position.copy(dirSol).multiplyScalar(80).add(new THREE.Vector3(0, 0, -18));
-  sol.target.position.set(0, 0, -18);
-  sol.castShadow = true;
-  Object.assign(sol.shadow.camera, { left: -34, right: 34, top: 30, bottom: -30, near: 10, far: 170 });
+  sol.position.copy(dirSol).multiplyScalar(130).add(new THREE.Vector3(0, 0, FOCO));
+  sol.target.position.set(0, 0, FOCO);
+  sol.castShadow = true; sol.shadow.mapSize.setScalar(rapido ? 1024 : 2048);
+  Object.assign(sol.shadow.camera, celular ? { left: -34, right: 34, top: 30, bottom: -30, near: 40, far: 230 } : { left: -54, right: 54, top: 48, bottom: -48, near: 30, far: 250 });
   sol.shadow.bias = -0.0004; sol.shadow.normalBias = 0.03;
   escena.add(sol, sol.target);
 
   const tex = asfalto();
-  const via = new THREE.Mesh(new THREE.PlaneGeometry(21, LEJOS + DETRAS, 1, 280).rotateX(-Math.PI / 2), mat('#ffffff', 0.86, 0, { ...tex, bumpScale: 1.4 }));
+  const via = new THREE.Mesh(new THREE.PlaneGeometry(21, LEJOS + DETRAS, 1, 280).rotateX(-Math.PI / 2), mat('#ffffff', 0.92, 0, { ...tex, bumpScale: 1.4 }));
   via.position.z = DETRAS - (LEJOS + DETRAS) / 2;
-  tex.map.repeat.y = (LEJOS + DETRAS) / 12;
+  tex.map.repeat.y = tex.roughnessMap.repeat.y = (LEJOS + DETRAS) / 12;
   tex.bumpMap.repeat.set(10, (LEJOS + DETRAS) / 2);
   via.receiveShadow = true;
   escena.add(via);
@@ -245,7 +249,7 @@ export function crearMundo(renderer) {
     const tierra = orillas.map((o) => { const m = new THREE.Mesh(o, suelo); m.receiveShadow = true; m.frustumCulled = false; return m; }), corte = new THREE.Group(), boca = new THREE.Group(), salida = new THREE.Group();
     salida.position.z = -P;
     g.add(...zonas, ...tierra, corte, boca, salida); escena.add(g);
-    return { g, zonas, tierra, corte, boca, salida };
+    return { g, sombras: [], zonas, tierra, corte, boca, salida };
   });
   const plantar = (geo, material, lista, sombra, zona = -1) => {
     const o = new THREE.Object3D(), matrices = lista.map((it) => {
@@ -257,7 +261,7 @@ export function crearMundo(renderer) {
     for (const f of fichas) {
       const m = new THREE.InstancedMesh(geo, material, lista.length);
       matrices.forEach((x, i) => m.setMatrixAt(i, x));
-      m.frustumCulled = false; m.castShadow = sombra; m.receiveShadow = !!sombra && zona === 2;
+      m.frustumCulled = false; m.castShadow = sombra; if (sombra) f.sombras.push(m); m.receiveShadow = !!sombra && zona === 2;
       (zona < 0 ? f.g : f.zonas[zona]).add(m);
     }
   };
@@ -273,17 +277,18 @@ export function crearMundo(renderer) {
   plantar(...P1, bosque(150, 10.5, 95), true, 1); plantar(...P2, bosque(30, 11, 60), true, 1); plantar(...P3, bosque(90, 8.6, 30), true, 1); plantar(...P4, bosque(200, 7.3, 16), false, 1);
   // 2 ciudad en la ladera
   for (const [muro, vidrio, filas, cols, n] of [['#c9b79c', '#2c3c48', 9, 6, 13], ['#a8adb0', '#25323c', 14, 8, 14], ['#b5644a', '#33414b', 5, 5, 12], ['#8f9499', '#3b5263', 18, 7, 9]]) {
-    const luces = [], fachada = textura(lienzo(256, 512, (c) => {
+    const luces = [], vidrios = [], fachada = textura(lienzo(256, 512, (c) => {
       c.fillStyle = muro; c.fillRect(0, 0, 256, 512);
       grano(c, 256, 512, 5000, ['rgba(255,255,255,.08)', 'rgba(0,0,0,.09)'], 4);
       const w = 256 / cols, h = 512 / filas;
       for (let i = 0; i < cols; i++) for (let j = 0; j < filas; j++) {
         c.fillStyle = 'rgba(0,0,0,.3)'; c.fillRect(i * w + w * 0.18, j * h + h * 0.2, w * 0.68, h * 0.6);
-        const viva = r() < 0.3, v = [i * w + w * 0.22, j * h + h * 0.24, w * 0.6, h * 0.5]; if (viva) luces.push(v);
+        const viva = r() < 0.3, v = [i * w + w * 0.22, j * h + h * 0.24, w * 0.6, h * 0.5]; (viva ? luces : vidrios).push(v);
         c.fillStyle = viva ? '#ffd48a' : r() < 0.3 ? '#7f9bab' : vidrio; c.fillRect(...v);
         c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(i * w + w * 0.18, j * h + h * 0.78, w * 0.68, h * 0.05);
       }
-    }), 1, 1), lado = mat('#ffffff', 0.75, 0.05, { map: fachada, emissive: '#ffb765', emissiveIntensity: 0.9, emissiveMap: textura(lienzo(256, 512, (c) => { c.fillRect(0, 0, 256, 512); luces.forEach((v, i) => { c.fillStyle = i % 3 ? '#ffffff' : '#8a8a8a'; c.fillRect(...v); }); }), 1, 1) }), techo = mat('#77716a', 0.95);
+    }), 1, 1), liso = textura(lienzo(256, 512, (c) => { c.fillStyle = '#00d900'; c.fillRect(0, 0, 256, 512); c.fillStyle = '#0018d0'; for (const v of vidrios) c.fillRect(...v); }), 1, 1, false),
+    lado = mat('#ffffff', 1, 1, { map: fachada, roughnessMap: liso, metalnessMap: liso, emissive: '#ffb765', emissiveIntensity: 0.9, emissiveMap: textura(lienzo(256, 512, (c) => { c.fillRect(0, 0, 256, 512); luces.forEach((v, i) => { c.fillStyle = i % 3 ? '#ffffff' : '#8a8a8a'; c.fillRect(...v); }); }), 1, 1) }), techo = mat('#77716a', 0.95);
     plantar(caja(1, 1, 1).translate(0, 0.5, 0), [lado, lado, techo, techo, lado, lado], Array.from({ length: n }, () => {
       const d = 22 + r() ** 1.5 * 70, x = r() < 0.5 ? -d - 20 : d, z = -r() * P;
       return { x, z, y: alto(x, z) - 4, a: 0, t: [9 + r() * 7, filas * (3.2 + r() * 1.6) + 4, 11 + r() * 10] };
@@ -357,7 +362,7 @@ export function crearMundo(renderer) {
 
   // ---------- Mar ----------
   const olas = textura(lienzo(512, 512, (c) => { c.fillStyle = '#808080'; c.fillRect(0, 0, 512, 512); for (let i = 0; i < 2600; i++) { const x = r() * 512, y = r() * 512, l = 8 + r() * 34; c.strokeStyle = r() < 0.5 ? 'rgba(255,255,255,.16)' : 'rgba(0,0,0,.16)'; c.lineWidth = 1 + r() * 3; for (const [dx, dy] of [[0, 0], [512, 0], [-512, 0]]) { c.beginPath(); c.moveTo(x + dx, y + dy); c.quadraticCurveTo(x + l / 2 + dx, y - 5 + dy, x + l + dx, y + dy); c.stroke(); } } }), 110, 92, false);
-  const agua = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1104, 50, 60).rotateX(-Math.PI / 2), mat('#0f3a55', 0.34, 0, { bumpMap: olas, bumpScale: 2, envMapIntensity: 0.55 }));
+  const agua = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1104, 50, 60).rotateX(-Math.PI / 2), mat('#0f3a55', 0.34, 0, { bumpMap: olas, bumpScale: 2, envMapIntensity: 0.9, fog: false }));
   agua.position.set(0, -6, DETRAS - 552);
   escena.add(agua);
   const tierraCorte = new THREE.MeshStandardMaterial({ color: '#6d5a45', roughness: 1 });
@@ -444,20 +449,27 @@ export function crearMundo(renderer) {
   escena.add(cordillera);
   let rumbo = 0, kAhora = 0, sombra = 0;
 
-  return {
-    escena, sol,
-    doblarAtras(si) { dobla.value.x = Math.abs(dobla.value.x) * Math.sign(kAhora) * (si ? -1 : 1); },
+  const trasera = (si) => { fichas[0].g.visible = si; fichas[1].g.visible = si || fichas[1].g.position.z < P + 45; }; // lo de atrás solo se dibuja si alguien lo mira
+  const guardada = new THREE.Vector2();
+  const preparar = (esconder) => (si) => { trasera(si); u.showSunDisc.value = si ? 0 : 1; // el disco es tan brillante que quemaría toda la luz
+    if (si) { guardada.copy(dobla.value); dobla.value.set(0, 0); } else dobla.value.copy(guardada); esconder?.(si); };
+  const mundo = {
+    escena, sol, luz: { nubes, sonda }, claridad: () => 1 - sombra * 0.85,
+    iluminar(dt, x, esconder) { if (rapido) return; nubes.avanzar(performance.now() / 1000); if (dt) sonda.avanzar(x, preparar(esconder)); },
+    doblarAtras(si) { trasera(si); dobla.value.x = Math.abs(dobla.value.x) * Math.sign(kAhora) * (si ? -1 : 1); },
     actualizar(s, avance, conMeta) {
       const k = curva(s);
       kAhora = k;
       rumbo += k * avance;
       cordillera.rotation.y = rumbo;
       dobla.value.set(k, Math.sin(s / 340) / 5200);
-      tex.map.offset.y = (s / 12) % 1;
+      tex.map.offset.y = tex.roughnessMap.offset.y = (s / 12) % 1;
       tex.bumpMap.offset.y = (s / 2) % 1;
       const base = Math.floor(s / P);
       fichas.forEach((f, i) => {
         f.g.position.z = (s % P) + (2 - i) * P;
+        const cerca = f.g.position.z > -110 && f.g.position.z < P + 45; // lo lejano no gasta en sombras
+        for (const m of f.sombras) m.castShadow = cerca;
         const n = base + i - 2, z = zonaDe(n), mar = conMar(z);
         f.zonas.forEach((q, k) => { q.visible = k === z; });
         f.tierra[0].visible = !mar; f.tierra[1].visible = z !== 4;
@@ -469,13 +481,17 @@ export function crearMundo(renderer) {
       // Dentro del túnel no entra el sol
       const dentro = zonaDe(base) === 5 ? 1 : 0;
       sombra += (dentro - sombra) * Math.min(1, avance / 25);
-      sol.intensity = 2.6 * (1 - sombra * 0.95); escena.environmentIntensity = 1.5 * (1 - sombra * 0.3);
+      sol.intensity = 2.6 * (1 - sombra * 0.95); escena.environmentIntensity = 1.15 * (rapido ? 1 - sombra * 0.5 : 1); // con la sonda, el túnel ya se oscurece solo
       const radar = Math.max(1, Math.ceil((s - 30) / CADA_RADAR)) * CADA_RADAR;
       portico.position.z = s - radar; avisoRadar.position.z = s - radar + 300;
       portico.visible = !conMeta && radar - s < 620; avisoRadar.visible = !conMeta && radar - s - 300 < 620 && radar - s - 300 > -30;
       meta.visible = conMeta && s > META - 600 && s < META + 20;
       meta.position.z = s - META;
-      u.time.value = performance.now() / 1000;
+      trasera(false);
     },
   };
+  mundo.actualizar(36 * P, 0, false); // en campo abierto: es la luz que se queda fija en el modo rápido
+  renderer.render(escena, new THREE.PerspectiveCamera()); // sombras listas antes de mirar alrededor
+  for (let i = 0; i < 2; i++) sonda.completa(preparar()); // la segunda vuelta ya lleva la luz que rebota
+  return mundo;
 }

@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { balizas, crearPatrulla, devolverCarro, letreroPolicia, pedirCarro } from './carros.js';
+import { balizas, crearFlota, crearPatrulla, devolverCarro, dibujarFlota, letreroPolicia, pedirCarro } from './carros.js';
+import { crearParticulas, crearReflejos } from './efectos.js';
 import { lienzo } from './formas.js';
 import { crearGaraje } from './garaje.js';
 import { crearMoto, ponerTablero } from './motos.js';
-import { crearMundo } from './mundo.js';
+import { crearMundo, dobla } from './mundo.js';
 import { entrar, hayOnline, limpiarCodigo, MAX_JUGADORES, nuevoCodigo } from './online.js';
 import { sonido } from './sonido.js';
 import { avanzar, BORDE, caer, CARRILES, carrilX, choca, crearTrafico, ESCAPES, leerPiloto, META, MODELOS, motorDe, MOTOS, nuevaPolicia, nuevoPiloto, pasarRadar, pasoCaida, pasoPolicia, ROPERO, V_MIN, V_TRAFICO } from './reglas.js';
@@ -25,13 +26,17 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.62;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
-const mundo = crearMundo(renderer), { escena, sol } = mundo;
-sol.shadow.mapSize.setScalar(tactil ? 1024 : 2048);
+const rapido = tactil && leer('calidad') !== 'buena'; // en celulares se elige; las computadoras usan todo
+const mundo = crearMundo(renderer, tactil, rapido), { escena, sol } = mundo;
+crearFlota(escena);
+const reflejos = crearReflejos(renderer, dobla, tactil);
+let conReflejos = !rapido;
+const particulas = tactil ? null : crearParticulas(escena);
 const garaje = crearGaraje(renderer);
 const camara = new THREE.PerspectiveCamera(60, 1, 0.08, 5000);
 
 // ---------- Calidad: empieza alta y baja sola si el celular no alcanza ----------
-const maxima = Math.min(devicePixelRatio, 2);
+const maxima = Math.min(devicePixelRatio, rapido ? 1.5 : 2);
 let nitidez = maxima, cuadros = 0, lento = 0, fpsAntes = 0, medirMas = true;
 function ajustar() {
   renderer.setPixelRatio(nitidez);
@@ -44,11 +49,11 @@ function medir(dt) {
   if (lento < 1.5) return;
   const fps = cuadros / lento;
   cuadros = lento = 0;
-  if (fps > 42) return;
+  if (fps > (conReflejos && nitidez <= 1 ? 32 : 42)) return; // los reflejos son lo último que se quita antes de perder nitidez
   // Si bajar la calidad no ayuda, el límite es del equipo (por ejemplo, ahorro de batería a 30 cuadros): mejor nítido.
-  if (fpsAntes && fps < fpsAntes * 1.08) { medirMas = false; nitidez = Math.max(nitidez, fps > 27 ? maxima : 0); sol.castShadow ||= fps > 27; ajustar(); return; }
+  if (fpsAntes && fps < fpsAntes * 1.08) { medirMas = false; nitidez = Math.max(nitidez, fps > 27 ? maxima : 0); sol.castShadow ||= fps > 27; conReflejos ||= !rapido && fps > 27; ajustar(); return; }
   fpsAntes = fps;
-  if (nitidez > 0.8) { nitidez = Math.max(0.75, nitidez * 0.78); ajustar(); } else sol.castShadow = false;
+  if (nitidez > 1) { nitidez = Math.max(1, nitidez * 0.78); ajustar(); } else if (conReflejos) conReflejos = false; else if (nitidez > 0.8) { nitidez = Math.max(0.75, nitidez * 0.78); ajustar(); } else sol.castShadow = false;
 }
 
 // ---------- Estado ----------
@@ -358,6 +363,8 @@ $('solo').onclick = () => largar(semilla());
 $('otra').onclick = reintentar;
 const ponerSonido = (si) => { sonido.poner(si); $('sonido').setAttribute('aria-pressed', si); guardar('sonido', si ? 1 : 0); };
 $('sonido').onclick = () => ponerSonido($('sonido').getAttribute('aria-pressed') !== 'true');
+$('calidad').hidden = !tactil; $('calidad').textContent = rapido ? 'Gráficos: modo rápido' : 'Gráficos: calidad buena';
+$('calidad').onclick = () => { guardar('calidad', rapido ? 'buena' : 'rapida'); location.reload(); }; // los gráficos se arman al abrir
 for (const ev of ['pointerup', 'keydown']) addEventListener(ev, () => sonido.activar());
 $('alMenu').onclick = irAlMenu;
 $('salir').onclick = () => (sala ? dejarSala() : irAlMenu());
@@ -441,7 +448,7 @@ function dibujarTrafico() {
     const id = c.fila * 3 + c.carril;
     siguen.add(id);
     let g = visibles.get(id);
-    if (!g) { g = pedirCarro(c); escena.add(g); visibles.set(id, g); }
+    if (!g) { g = pedirCarro(c); visibles.set(id, g); }
     const z = yo.s - c.s0 - V_TRAFICO * t, m = MODELOS[c.modelo];
     g.position.set(c.x, 0, z);
     // En la caída se esconde el carro que tape al piloto o deje la cámara adentro
@@ -535,11 +542,11 @@ function cuadro(ahora) {
   simular(dt);
   const lugar = modo === 'menu' ? garaje : escena;
   if (miMoto.raiz.parent !== lugar) { if (!caida) miMoto.levantar(); lugar.add(miMoto.raiz); }
-  dibujarTrafico(); dibujarContrarios();
+  dibujarTrafico(); dibujarContrarios(); dibujarFlota();
   if (caida) { miMoto.dibujarCaida(caida, yo.s, dt); dibujarChispas(dt); } else { const parado = modo === 'menu' || (modo === 'cuenta' && cuenta > 0.4); miMoto.mover(dt, yo.v, yo.vx, { freno: modo === 'corriendo' && mando().freno, quieto: parado || (modo === 'detenido' && yo.v < 1), mirar: modo === 'menu' ? miraPiloto : 0, dePie: modo === 'menu' }); miMoto.raiz.position.x = yo.x; }
   dibujarPolicia(dt, ahora);
   sonar(dt);
-  miMoto.raiz.visible = !yo.inmune || Math.floor(ahora / 120) % 2 === 0;
+  const verMoto = miMoto.raiz.visible = !yo.inmune || Math.floor(ahora / 120) % 2 === 0;
   for (const [id, v] of rivales) {
     // Entre mensaje y mensaje se adivina por dónde va, y se corrige suavemente
     const f = Math.min(1, 6 * dt), x0 = v.x;
@@ -553,7 +560,10 @@ function cuadro(ahora) {
   moverCamara(ahora, dt);
   if (!$('hud').hidden) dibujarHud(ahora);
   renderer.toneMappingExposure = modo === 'menu' ? 1 : 0.78;
-  renderer.render(lugar, camara);
+  particulas?.mover(dt, { s: yo.s, x: yo.x, v: caida ? 0 : yo.v, freno: modo === 'corriendo' && mando().freno, activa: modo !== 'menu', altura: renderer.domElement.height, luz: mundo.claridad() });
+  mundo.iluminar(modo === 'menu' ? 0 : dt, yo.x, (si) => { miMoto.raiz.visible = !si && verMoto; });
+  if (conReflejos && reflejos.sirve) reflejos.dibujar(lugar, camara, { s: yo.s, garaje: modo === 'menu', fuerza: modo === 'menu' ? 0.7 : 1 });
+  else renderer.render(lugar, camara);
   if (pol.unidades.length && !$('hud').hidden) dibujarEspejo();
   requestAnimationFrame(cuadro);
 }
@@ -562,7 +572,7 @@ function cuadro(ahora) {
 const contrarios = Array.from({ length: 11 }, (_, i) => ({ modelo: [0, 1, 0, 2, 1, 0, 3, 1, 2, 0, 0][i], color: i % 5, x: -21.4 + carrilX((i * 3) % CARRILES), z: i * 64 + (i * 37) % 30 }));
 function dibujarContrarios() {
   for (const c of contrarios) {
-    if (!c.g) { c.g = pedirCarro(c); c.g.rotation.y = Math.PI; escena.add(c.g); }
+    if (!c.g) { c.g = pedirCarro(c); c.g.rotation.y = Math.PI; }
     c.g.position.set(c.x, 0, ((c.z + yo.s + V_TRAFICO * t) % 704) - 620);
     c.g.visible = !caida || Math.abs(c.g.position.z) > 12;
   }
@@ -578,8 +588,9 @@ setTimeout(() => {
   ponerTablero(0, 'N', 0);
   if (!hayOnline) { $('linea').disabled = true; $('linea').textContent = 'En línea no disponible'; }
   // Se dibujan todos los carros una vez para que la carrera no dé tirones al aparecer cada uno
-  const todos = MODELOS.flatMap((_, modelo) => [0, 1, 2, 3, 4].map((color) => pedirCarro({ modelo, color })));
-  todos.forEach((g, i) => { g.position.set(0, 0, -20 - i * 12); escena.add(g); });
+  const todos = MODELOS.map((_, modelo) => pedirCarro({ modelo, color: 0 }));
+  todos.forEach((g, i) => { g.position.set(0, 0, -20 - i * 12); });
+  dibujarFlota();
   crearPatrullas();
   patrullas.forEach((p, i) => { p.raiz.visible = true; p.raiz.position.set(i * 3 - 3, 0, -8); p.luces.parpadear(0); });
   camara.position.set(0, 3, 6);
@@ -593,4 +604,4 @@ setTimeout(() => {
 }, 30);
 
 // Para pruebas desde la consola
-globalThis.juego = { escena, ir: (s) => { yo.s = s; }, info: () => ({ modo, t, ...yo, caida, pol, fps: cuadros / lento, nitidez, sombras: sol.castShadow, dibujos: renderer.info.render.calls, triangulos: renderer.info.render.triangles, carros: modo === 'corriendo' ? trafico(yo.s, t) : [], finales: [...finales], rivales: [...rivales].map(([id, v]) => [id, v.s, v.x]) }) };
+globalThis.juego = { escena, mundo, reflejos, renderer, ir: (s) => { yo.s = s; }, info: () => ({ modo, t, ...yo, caida, pol, fps: cuadros / lento, nitidez, reflejos: conReflejos && reflejos.sirve, sombras: sol.castShadow, dibujos: renderer.info.render.calls, triangulos: renderer.info.render.triangles, carros: modo === 'corriendo' ? trafico(yo.s, t) : [], finales: [...finales], rivales: [...rivales].map(([id, v]) => [id, v.s, v.x]) }) };

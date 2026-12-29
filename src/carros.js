@@ -4,7 +4,7 @@ import { MODELOS } from './reglas.js';
 
 const goma = mat('#0d0d0e', 0.9), aro = mat('#a9afb4', 0.3, 0.9), negro = mat('#131416', 0.6), vidrio = mat('#0b1217', 0.06, 0.6);
 const cromo = mat('#c5c9cc', 0.2, 1), placa = mat('#e9e9e4', 0.6), freno = mat('#5a0000', 0.25, 0, { emissive: '#ff0800', emissiveIntensity: 0.9 }), blanca = luz('#fff4d8', 0.8), giro = mat('#ff8a1c', 0.4);
-const colores = ['#dfe3e6', '#f2b705', '#a31217', '#2b3036', '#27517f'].map(pintura);
+const colores = ['#dfe3e6', '#f2b705', '#a31217', '#2b3036', '#27517f'];
 
 function ruedas(a, x, r, ejes) {
   for (const z of ejes) for (const l of [-1, 1]) {
@@ -115,23 +115,38 @@ export function crearPatrulla() {
 }
 
 const crear = { sedan: (c) => auto(c, false), suv: (c) => auto(c, true), camioneta, bus };
-const moldes = {}, libres = {};
+const TOPE = 48, tonos = colores.map((c) => new THREE.Color(c)), blanco = pintura('#ffffff'), enUso = new Set();
+let flota;
 
-// Los carros se reciclan: crear y botar objetos en plena carrera causa tirones.
-export function pedirCarro({ modelo, color }) {
-  const clave = modelo + '-' + color;
-  const listo = libres[clave]?.pop();
-  if (listo) { listo.visible = true; return listo; }
-  if (!moldes[clave]) {
-    const m = MODELOS[modelo];
-    moldes[clave] = crear[m.tipo](colores[color]);
-    moldes[clave].add(sombraPiso(m.ancho * 1.45, m.largo * 1.22));
-  }
-  const nuevo = moldes[clave].clone();
-  nuevo.userData.clave = clave;
-  return nuevo;
+// Una sola copia de cada pieza para todos los carros del mismo modelo; el color va aparte en cada uno.
+export function crearFlota(escena) {
+  flota = MODELOS.map((m) => {
+    const g = crear[m.tipo](blanco), sombra = sombraPiso(m.ancho * 1.45, m.largo * 1.22);
+    sombra.updateMatrix(); sombra.geometry.applyMatrix4(sombra.matrix);
+    return [...g.children, sombra].map((p) => {
+      const q = new THREE.InstancedMesh(p.geometry, p.material, TOPE);
+      q.castShadow = p.castShadow; q.receiveShadow = p.receiveShadow; q.frustumCulled = false; q.count = 0;
+      if (p.material === blanco) q.setColorAt(0, tonos[0]);
+      escena.add(q);
+      return q;
+    });
+  });
 }
-export function devolverCarro(g) {
-  g.visible = false;
-  (libres[g.userData.clave] ??= []).push(g);
+export function pedirCarro({ modelo, color }) {
+  const c = new THREE.Object3D();
+  Object.assign(c.userData, { modelo, color }); enUso.add(c);
+  return c;
+}
+export const devolverCarro = (c) => enUso.delete(c);
+export function dibujarFlota() {
+  for (const piezas of flota) for (const q of piezas) q.count = 0;
+  for (const c of enUso) if (c.visible) {
+    c.updateMatrix();
+    for (const q of flota[c.userData.modelo]) {
+      if (q.count >= TOPE) continue;
+      q.setMatrixAt(q.count, c.matrix); if (q.instanceColor) q.setColorAt(q.count, tonos[c.userData.color]);
+      q.count++;
+    }
+  }
+  for (const piezas of flota) for (const q of piezas) { q.instanceMatrix.needsUpdate = true; if (q.instanceColor) q.instanceColor.needsUpdate = true; }
 }

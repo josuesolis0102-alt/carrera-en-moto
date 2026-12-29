@@ -238,3 +238,13 @@ test('mientras más tiempo te siguen, más nivel, más patrullas y más rápidas
 test('el juego activa el modo sin internet', () => {
   assert.match(readFileSync(new URL('./juego.js', import.meta.url), 'utf8'), /serviceWorker\?\.register\('sw\.js'\)/);
 });
+
+test('cada moto tiene su motor: suena, no se satura y la grabación se repite sin golpe', async () => {
+  globalThis.document ??= { addEventListener() {} };
+  const { capasDe, grabar } = await import('./sonido.js'), { VOCES } = await import('./voces.js');
+  for (const { nombre, voz } of MOTOS) for (const [rpm, huella] of capasDe(VOCES[voz])) {
+    const d = grabar(VOCES[voz], huella, rpm, 22050), salto = Math.max(...d.map((x, i) => Math.abs(x - d.at(i - 1))));
+    assert.ok(huella.length === 27 && d.every((x) => Math.abs(x) < 1.6), `${nombre} ${rpm}`);
+    assert.ok(Math.abs(d[0] - d.at(-1)) <= salto && d.some((x) => Math.abs(x) > 0.3), `${nombre} ${rpm}`);
+  }
+});

@@ -53,6 +53,7 @@ Cada cambio en `main` se publica solo en GitHub Pages (`.github/workflows/public
 | `src/motos.js`, `src/carros.js`, `src/formas.js` | Modelos 3D |
 | `src/mundo.js` | Cielo, carretera y paisaje |
 | `src/sonido.js` | Motor, escapes y golpes |
+| `src/voces.js` | Lo medido en el sonido de cada moto |
 | `src/online.js` | Salas en vivo |
 | `src/piloto.js` | El piloto: cara, ropa a elección y movimiento |
 | `src/trajes.js` | Dibujos de la ropa, zapatillas y cascos |

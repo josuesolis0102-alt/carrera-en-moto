@@ -6,7 +6,7 @@ import { crearGaraje } from './garaje.js';
 import { crearMoto, ponerTablero } from './motos.js';
 import { crearMundo, dobla } from './mundo.js';
 import { entrar, hayOnline, limpiarCodigo, MAX_JUGADORES, nuevoCodigo } from './online.js';
-import { ralentiDe, sonido } from './sonido.js';
+import { ralentiDe, sonido, vacioDe } from './sonido.js';
 import { abierta, avanzar, caer, choca, COMBINACIONES, CONTRA, crearTrafico, ESCAPES, leerPiloto, mediaVuelta, LEJOS_POLI, NIVELES, META, MODELOS, motorDe, MOTOS, nuevaPolicia, nuevoPiloto, pasarRadar, pasoCaida, pasoPolicia, ROPERO } from './reglas.js';
 
 const $ = (id) => document.getElementById(id);
@@ -589,23 +589,23 @@ function moverCamara(ahora, dt) {
 
 let vueltas = 0, marchaAntes = 0; // vueltas: qué tan alto gira el motor, de 0 a 1
 function sonar(dt) {
-  const m = MOTOS[elegida], bajo = ralentiDe(m.voz), v = Math.abs(yo.v), { gas, freno } = mando(), { marcha, rpm } = motorDe(yo.v, m);
+  const m = MOTOS[elegida], bajo = ralentiDe(m.voz), tope = vacioDe(m.voz), v = Math.abs(yo.v), { gas, freno } = mando(), { marcha, rpm } = motorDe(yo.v, m);
   if (caida || modo === 'fin') { vueltas = bajo; sonido.cortar(false, m.voz, tubo); return; }
   let meta = bajo, suelta = false, vol = 1, suelto = false; // suelto: sin marcha puesta, el motor sube solo
   if (modo === 'corriendo' || modo === 'cuenta') {
     suelto = enCorte() || ((v < 0.8 || modo === 'cuenta') && gas);
     suelta = !suelto && vuelta === null && (freno || !gas) && v > 3;
-    if (suelto) meta = 1.03; else if (modo === 'corriendo' && v >= 0.8) meta = Math.max(bajo * 1.15, rpm * Math.min(1, 0.4 + v / 11));
+    if (suelto) meta = tope * 1.06; else if (modo === 'corriendo' && v >= 0.8) meta = Math.max(bajo * 1.15, rpm * Math.min(1, 0.4 + v / 11));
     if (marcha !== marchaAntes && gas && !suelto && v > 5) sonido.cambio(tubo);
   } else if (modo === 'menu') { // prendida en el garaje
     acelerada = Math.max(0, acelerada - dt); suelto = aFondo !== null || acelerada > 0; vol = suelto ? 0.85 : 0.5;
-    if (suelto) meta = 1.03;
+    if (suelto) meta = tope * 1.06;
   }
   marchaAntes = marcha;
-  vueltas += (meta - vueltas) * Math.min(1, (meta > vueltas ? (suelto ? 4.5 : 9) : 4) * dt);
-  const alTope = suelto && vueltas > 0.97;
-  if (alTope) vueltas = 0.955 + Math.random() * 0.03;
-  corto = alTope || (corto && suelto && vueltas > 0.93);
+  vueltas += (meta - vueltas) * Math.min(1, (meta > vueltas ? (suelto ? 3.2 : 9) : 4) * dt);
+  const alTope = suelto && vueltas > tope * 0.99;
+  if (alTope) vueltas = tope * (0.97 + Math.random() * 0.03);
+  corto = alTope || (corto && suelto && vueltas > tope * 0.94);
   sonido.motor(vueltas, m.voz, tubo, suelta, v, vol);
   sonido.cortar(corto, m.voz, tubo);
 }

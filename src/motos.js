@@ -139,8 +139,8 @@ function mandos(a, m) {
     a.poner(goma, palo([x * (px - 0.05), py, pz - 0.02], [x * (px + 0.06), py, pz + 0.02], 0.019));
     a.poner(aluminio, palo([x * (px - 0.07), py - 0.005, pz - 0.06], [x * (px + 0.06), py - 0.015, pz - 0.06], 0.006)); // maneta
     a.poner(negro, palo([x * (px - 0.08), py, pz - 0.03], [x * (px + 0.04), py + 0.19, pz - 0.1], 0.006));
-    const espejo = (k) => new THREE.Shape([[-0.05, -0.022], [0.03, -0.034], [0.078, -0.012], [0.082, 0.018], [0.05, 0.034], [-0.04, 0.03], [-0.062, 0.006]].map(([u, v]) => new THREE.Vector2(x * u * k, v * k)));
-    a.poner(negro, new THREE.ExtrudeGeometry(espejo(1), { depth: 0.012, bevelThickness: 0.009, bevelSize: 0.006, bevelSegments: 3 }), [x * (px + 0.05), py + 0.2, pz - 0.108], [0, x * 0.12, 0]);
+    const espejo = (k) => new THREE.Shape(new THREE.CatmullRomCurve3([[-0.05, -0.022], [0.03, -0.034], [0.078, -0.012], [0.082, 0.018], [0.05, 0.034], [-0.04, 0.03], [-0.062, 0.006]].map(([u, v]) => new THREE.Vector3(x * u * k, v * k)), true, 'catmullrom', 0.6).getPoints(44).map((p) => new THREE.Vector2(p.x, p.y)));
+    a.poner(negro, new THREE.ExtrudeGeometry(espejo(1), { depth: 0.012, bevelThickness: 0.014, bevelSize: 0.007, bevelSegments: 5 }), [x * (px + 0.05), py + 0.2, pz - 0.108], [0, x * 0.12, 0]);
     a.poner(visor, new THREE.ShapeGeometry(espejo(0.92)), [x * (px + 0.05), py + 0.2, pz - 0.0865], [0, x * 0.12, 0]);
     if (adv) a.poner(mate, bola(0.085, 14).scale(1, 0.9, 0.45), [x * 0.37, altoM + 0.01, -0.4]);
   }
@@ -267,18 +267,22 @@ export function crearMoto(m, tipo, ropa) {
   todo.add(chasis(m, col, det, tipo), grupo, adelante, atras);
   cabeceo.add(todo); inclina.add(cabeceo);
   raiz.add(inclina, sombraPiso(0.95, 2.5));
-  let vAntes = 0, acel = 0;
+  let vAntes = 0, acel = 0, vxAntes = 0, lateral = 0;
   return {
     raiz, inclina, piloto,
-    mover(dt, v, vx, { caido = false, freno = false, quieto = false, mirar = 0, dePie = false } = {}) {
+    mover(dt, v, vx, { caido = false, freno = false, quieto = false, mirar = 0, dePie = false, rumbo = null, incl = null } = {}) {
       adelante.rotation.x -= (v * dt) / R; atras.rotation.x -= (v * dt) / R;
       if (dt) acel += (Math.max(-20, Math.min(12, (v - vAntes) / dt)) - acel) * Math.min(1, 8 * dt);
       vAntes = v;
       const levanta = acel > 3 && v > 3 && v < 30 ? (m.caballito ?? 0.07) * Math.sin(((v - 3) / 27) * Math.PI) : 0;
       cabeceo.rotation.x += (levanta + acel * 0.0012 + (quieto ? 0 : Math.sin(performance.now() / 47) * 0.0008) - cabeceo.rotation.x) * Math.min(1, 6 * dt);
-      inclina.rotation.z += ((caido ? 1.4 : quieto ? 0.045 : -vx * 0.082) - inclina.rotation.z) * Math.min(1, 9 * dt);
-      raiz.rotation.y = -vx * 0.012;
-      piloto.animar(dt, { v, vx, freno, quieto, mirar, dePie });
+      // Se acuesta lo que pide la fuerza de costado; si no viene calculada se saca de cómo cambia la velocidad lateral
+      if (dt) lateral += (Math.max(-9, Math.min(9, (vx - vxAntes) / dt)) - lateral) * Math.min(1, 5 * dt);
+      vxAntes = vx;
+      const acuesta = incl ?? Math.atan(lateral / 9.8);
+      inclina.rotation.z += ((caido ? 1.4 : quieto ? 0.045 : -acuesta) - inclina.rotation.z) * Math.min(1, 14 * dt);
+      raiz.rotation.y = rumbo === null ? (Math.abs(v) > 2 ? -Math.atan2(vx, Math.abs(v)) : raiz.rotation.y) : -rumbo;
+      piloto.animar(dt, { v: Math.abs(v), vx: acuesta * 9, freno, quieto, mirar, dePie });
     },
     dibujarCaida(c, s, dt) {
       const { moto, piloto: p } = c;
@@ -289,18 +293,18 @@ export function crearMoto(m, tipo, ropa) {
       inclina.rotation.z = -c.lado * 1.42 * moto.acostada;
       adelante.rotation.x -= moto.v * dt; atras.rotation.x -= moto.v * 2 * dt;
       grupo.position.set(p.x, p.y, s - p.s);
-      grupo.rotation.set(p.rx, 0, p.rz);
+      grupo.rotation.set(0, 0, 0);
       piloto.animar(dt, { v: p.v, caida: c });
     },
     // En el garaje el piloto espera parado junto a la moto
     bajar(x, z, giro) {
       if (grupo.parent === todo) raiz.parent.add(grupo);
-      grupo.position.set(x, DE_PIE, z); grupo.rotation.set(0, giro, 0);
+      grupo.position.set(x, DE_PIE, z); grupo.rotation.set(0, giro, 0, 'XYZ');
     },
     levantar() {
       todo.add(grupo);
-      grupo.position.set(...CADERA); grupo.rotation.set(0, 0, 0);
-      raiz.position.set(0, 0, 0); raiz.rotation.y = 0; inclina.rotation.z = 0; vAntes = acel = 0;
+      grupo.position.set(...CADERA); grupo.rotation.set(0, 0, 0, 'XYZ');
+      raiz.position.set(0, 0, 0); raiz.rotation.y = 0; inclina.rotation.z = 0; vAntes = acel = vxAntes = lateral = 0;
     },
   };
 }

@@ -173,15 +173,15 @@ export function crearReflejos(renderer, dobla, celular) {
     float azar(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     float ruido(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(azar(i), azar(i + vec2(1, 0)), f.x), mix(azar(i + vec2(0, 1)), azar(i + vec2(1, 1)), f.x), f.y); }
     vec3 vista(vec2 p, float z){ vec4 v = uPi * vec4(vec3(p, z) * 2.0 - 1.0, 1.0); return v.xyz / v.w; }
-    vec2 curva(float z){ float l = clamp(-z, 0.0, 520.0); return uDobla * l * l * 0.5; }
-    vec3 proyecta(vec3 p){ vec4 v = uV * vec4(p, 1.0); v.xy += curva(v.z); vec4 c = uP * v; return vec3(c.xy / c.w * 0.5 + 0.5, v.z); }
+    vec2 curva(float z){ float l = clamp(z - uVi[3].z, -520.0, 520.0); return uDobla * l * l * 0.5; }
+    vec3 proyecta(vec3 p){ p.xy += curva(p.z); vec4 v = uV * vec4(p, 1.0), c = uP * v; return vec3(c.xy / c.w * 0.5 + 0.5, v.z); }
     float zDe(vec2 p){ float d = textureLod(tProf, p, 0.0).r; return vista(p, d).z; }
     void main(){
       vec3 color = textureLod(tColor, vUv, 0.0).rgb;
       float prof = textureLod(tProf, vUv, 0.0).r;
       if (prof < 1.0) {
-        vec3 v = vista(vUv, prof); float lejos = -v.z; v.xy -= curva(v.z);
-        vec3 p = (uVi * vec4(v, 1.0)).xyz, ojo = uVi[3].xyz;
+        vec3 v = vista(vUv, prof); float lejos = -v.z;
+        vec3 p = (uVi * vec4(v, 1.0)).xyz; p.xy -= curva(p.z); vec3 ojo = uVi[3].xyz;
         if (abs(p.y) < 0.015 + lejos * 0.0015 && p.x > uAncho.x && p.x < uAncho.y && lejos < 170.0) {
           vec3 d = normalize(p - ojo); vec2 s = vec2(p.x, p.z - uS);
           float m = ruido(s * vec2(0.42, 0.13)) * 0.6 + ruido(s * vec2(1.3, 0.5)) * 0.28 + ruido(s * 4.1) * 0.12;
@@ -224,7 +224,7 @@ export function crearReflejos(renderer, dobla, celular) {
       if (cuadro.width !== tam.x || cuadro.height !== tam.y) cuadro.setSize(tam.x, tam.y);
       renderer.setRenderTarget(cuadro); renderer.render(escena, camara); renderer.setRenderTarget(null);
       u.uP.value = camara.projectionMatrix; u.uPi.value = camara.projectionMatrixInverse; u.uV.value = camara.matrixWorldInverse; u.uVi.value = camara.matrixWorld;
-      u.uS.value = s % 4096; u.uGaraje.value = garaje ? 1 : 0; u.uFuerza.value = fuerza;
+      u.uS.value = ((s % 4096) + 4096) % 4096; u.uGaraje.value = garaje ? 1 : 0; u.uFuerza.value = fuerza;
       if (garaje) u.uAncho.value.set(-20, 20); else u.uAncho.value.set(-31.8, 10.3);
       renderer.render(dibujo, camPlana);
       if (!revisado) { // si el equipo no puede con esta imagen, sale negra: se sigue sin reflejos
@@ -262,15 +262,16 @@ export function crearParticulas(escena) {
     void main(){ vec4 v = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * v; gl_PointSize = min(uAlto * dato.x / -v.z, 220.0); vC = vec4(0.42, 0.36, 0.36, dato.y); }`, { uAlto: alto }, [['position', pos, 3], ['dato', dato, 2]], THREE.NormalBlending);
   let turno = 0, falta = 0;
   return {
-    mover(dt, { s, x, v, freno, activa, altura, luz }) {
+    mover(dt, { s, x, v, rumbo = 0, freno, activa, altura, luz }) {
+      const S = Math.sin(rumbo), C = Math.cos(rumbo), atras = C < 0;
       aire.uLuz.value = luz;
-      alto.value = altura; aire.uS.value = s % 90; aire.uT.value += dt;
+      alto.value = altura; aire.uS.value = ((((atras ? -s : s) % 90) + 90) % 90); polvo.rotation.y = atras ? Math.PI : 0; polvo.position.x = x; aire.uT.value += dt;
       polvo.visible = humo.visible = activa;
       falta += activa && v > 12 ? dt * (freno ? 90 : 5 + v * 0.35) : 0;
       for (; falta >= 1; falta--) {
         const k = turno++ % M, l = freno ? 1 : 0.55;
-        vivas[k] = { vida: l, total: l, s: s - 0.75 - Math.random() * v * dt, v: v * (freno ? 0.35 : 0.55), vx: (Math.random() - 0.5) * 1.6, vy: 0.5 + Math.random() * 1.1, denso: freno ? 0.3 : 0.1 };
-        pos[k * 3] = x + (Math.random() - 0.5) * 0.12; pos[k * 3 + 1] = 0.08;
+        vivas[k] = { vida: l, total: l, s: s - (0.75 + Math.random() * v * dt) * C, v: v * C * (freno ? 0.35 : 0.55), vx: v * S * 0.4 + (Math.random() - 0.5) * 1.6, vy: 0.5 + Math.random() * 1.1, denso: freno ? 0.3 : 0.1 };
+        pos[k * 3] = x - 0.75 * S + (Math.random() - 0.5) * 0.12; pos[k * 3 + 1] = 0.08;
       }
       vivas.forEach((c, k) => {
         if (c.vida <= 0) { dato[k * 2 + 1] = 0; return; }

@@ -4,21 +4,22 @@ import { Sky } from 'three/addons/objects/Sky.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { caja, cilindro, lienzo, mat } from './formas.js';
 import { crearNubes, crearSonda } from './efectos.js';
-import { azar, CADA_RADAR, curva, LIMITE_KMH, META } from './reglas.js';
+import { azar, CADA_RADAR, CONTRA, curva, FICHA as P, hayRetorno, LIMITE_KMH, META, RETORNO, zonaDe } from './reglas.js';
 
-// Las curvas se hacen al dibujar: cada vértice se corre según lo lejos que está de la cámara.
+// Las curvas se hacen al dibujar: cada vértice se corre según lo lejos que está de la cámara a lo largo de la vía.
 export const dobla = { value: new THREE.Vector2() };
 THREE.Material.prototype.onBeforeCompile = function (shader) {
   if (this.isMeshDepthMaterial || this.userData.recto) return; // las sombras se calculan sin doblar
   shader.uniforms.uDobla = dobla;
   shader.vertexShader = 'uniform vec2 uDobla;\n' + shader.vertexShader.replace('#include <logdepthbuf_vertex>', `
-    float lejos = clamp(-mvPosition.z, 0.0, 520.0);
-    mvPosition.xy += uDobla * lejos * lejos * 0.5;
+    float lejos = clamp(dot(vec3(viewMatrix[2]), mvPosition.xyz), -520.0, 520.0);
+    mvPosition.xyz += mat3(viewMatrix) * vec3(uDobla * lejos * lejos * 0.5, 0.0);
     gl_Position = projectionMatrix * mvPosition;
     #include <logdepthbuf_vertex>`);
 };
 
-const P = 240, LEJOS = 700, DETRAS = 420, CONTRA = -21.4, MEDIO = CONTRA / 2; // CONTRA: centro de la otra calzada; el paisaje se repite cada 240 m
+const LEJOS = 700, DETRAS = 420, MEDIO = CONTRA / 2, VUELTA = 276; // al mirar hacia atrás, lo largo se corre VUELTA metros (múltiplo de 12, para que no salte el dibujo)
+const modulo = (a, n) => ((a % n) + n) % n;
 const r = azar(11);
 
 function textura(canvas, u, v, color = true) {
@@ -186,10 +187,7 @@ function montanas() {
   return g;
 }
 
-// Orden del recorrido (casi 10 km antes de repetirse); cada número es una ficha de 240 m
-// 0 campo, 1 bosque, 2 ciudad, 3 páramo, 4 puente colgante, 5 túnel, 6 costa, 7 puerto
-const RUTA = [[2, 5], [4, 4], [1, 3], [5, 3], [2, 5], [6, 5], [7, 4], [4, 3], [5, 2], [0, 4], [3, 3]].flatMap(([z, n]) => Array(n).fill(z));
-const zonaDe = (n) => RUTA[Math.max(0, n) % RUTA.length], conMar = (z) => z === 4 || z === 6 || z === 7;
+const conMar = (z) => z === 4 || z === 6 || z === 7;
 
 const palmera = () => planta(7.5, 10, 3, (c) => {
   c.strokeStyle = '#6f5b45'; c.lineWidth = 15; c.lineCap = 'round'; c.beginPath(); c.moveTo(250, 512); c.quadraticCurveTo(238, 300, 256, 120); c.stroke();
@@ -232,11 +230,12 @@ export function crearMundo(renderer, celular, rapido) {
   tex.map.repeat.y = tex.roughnessMap.repeat.y = (LEJOS + DETRAS) / 12;
   tex.bumpMap.repeat.set(10, (LEJOS + DETRAS) / 2);
   via.receiveShadow = true;
+  const largos = [via]; // piezas que cubren toda la vista
   escena.add(via);
   const contraria = new THREE.Mesh(via.geometry.clone(), via.material), uvc = contraria.geometry.attributes.uv;
   for (let i = 0; i < uvc.count; i++) uvc.setX(i, 1 - uvc.getX(i));
   contraria.position.set(CONTRA, 0, via.position.z); contraria.receiveShadow = true;
-  escena.add(contraria);
+  escena.add(contraria); largos.push(contraria);
 
   const pasto = textura(lienzo(512, 512, (c) => {
     c.fillStyle = '#c9c9bd'; c.fillRect(0, 0, 512, 512);
@@ -245,7 +244,7 @@ export function crearMundo(renderer, celular, rapido) {
   const suelo = mat('#ffffff', 1, 0, { map: pasto, vertexColors: true, side: THREE.DoubleSide }), orillas = [terreno(-1), terreno(1)];
   // Cinco fichas de 240 m; cada una muestra la zona que le toca según los kilómetros recorridos
   const fichas = Array.from({ length: 5 }, () => {
-    const g = new THREE.Group(), zonas = Array.from({ length: 8 }, () => new THREE.Group());
+    const g = new THREE.Group(), zonas = Array.from({ length: 10 }, () => new THREE.Group());
     const tierra = orillas.map((o) => { const m = new THREE.Mesh(o, suelo); m.receiveShadow = true; m.frustumCulled = false; return m; }), corte = new THREE.Group(), boca = new THREE.Group(), salida = new THREE.Group();
     salida.position.z = -P;
     g.add(...zonas, ...tierra, corte, boca, salida); escena.add(g);
@@ -308,7 +307,7 @@ export function crearMundo(renderer, celular, rapido) {
     const b = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.085, largoB, 1, 1, 280), galvanizado);
     b.position.set(l - Math.sign(l) * (0.05 - x), y, DETRAS - largoB / 2);
     b.castShadow = true; b.receiveShadow = true;
-    escena.add(b);
+    escena.add(b); largos.push(b);
   }
   const postes = [];
   for (let z = 0; z < P; z += 4) for (const l of [CONTRA - 10.38, 10.38]) postes.push({ x: l, y: 0.35, z: -z });
@@ -324,7 +323,23 @@ export function crearMundo(renderer, celular, rapido) {
   const muroR = tira(new THREE.BoxGeometry(0.5, 3.6, P, 1, 1, 60).translate(0, 1.8, -P / 2)), muroL = tira(new THREE.BoxGeometry(0.5, 5.2, P, 1, 1, 60).translate(0, 2.6, -P / 2));
   plantar(muroR, hormigon, [{ x: 12.9, y: -0.1, z: 0 }], true, 2); plantar(muroL, hormigon, [{ x: -34.4, y: -0.1, z: 0 }], true, 2);
   for (const [x, y] of [[12.9, 3.55], [-34.4, 5.15]]) plantar(new THREE.BoxGeometry(0.75, 0.22, P, 1, 1, 60).translate(0, 0, -P / 2), galvanizado, [{ x, y, z: 0 }], false, 2);
-  for (const [w, h, y] of [[0.62, 0.3, 0.13], [0.42, 0.24, 0.38], [0.26, 0.5, 0.7]]) plantar(tira(new THREE.BoxGeometry(w, h, P, 1, 1, 60).translate(0, 0, -P / 2)), hormigon, [{ x: MEDIO, y, z: 0 }], true);
+  const [r0, r1] = RETORNO;
+  for (const [w, h, y] of [[0.62, 0.3, 0.13], [0.42, 0.24, 0.38], [0.26, 0.5, 0.7]]) {
+    const pared = (a, b) => tira(new THREE.BoxGeometry(w, h, b - a, 1, 1, Math.round((b - a) / 4)).translate(0, 0, -(a + b) / 2));
+    plantar(pared(0, P), hormigon, [{ x: MEDIO, y, z: 0 }], true, 8);
+    plantar(mergeGeometries([pared(0, r0), pared(r1, P)]), hormigon, [{ x: MEDIO, y, z: 0 }], true, 9);
+  }
+  plantar(new THREE.PlaneGeometry(1.5, r1 - r0, 1, 9).rotateX(-Math.PI / 2).translate(MEDIO, 0.012, -(r0 + r1) / 2), mat('#4a4a4b', 0.92), [{ x: 0, y: 0, z: 0 }], false, 9);
+  // Puntas amarillas y aviso para encontrar el paso a la otra calzada
+  plantar(caja(0.7, 1.05, 0.5), mat('#f2b705', 0.5), [r0, r1].map((z) => ({ x: MEDIO, y: 0.5, z: -z })), true, 9);
+  const avisoRetorno = textura(lienzo(512, 256, (c) => {
+    c.fillStyle = '#0b6b3a'; c.fillRect(0, 0, 512, 256); c.strokeStyle = '#fff'; c.lineWidth = 8; c.strokeRect(12, 12, 488, 232);
+    c.fillStyle = '#fff'; c.font = '900 84px "Arial Narrow", system-ui, sans-serif'; c.fillText('RETORNO', 150, 118); c.font = '700 64px "Arial Narrow", system-ui, sans-serif'; c.fillText('100 m', 150, 200);
+    c.lineWidth = 18; c.beginPath(); c.moveTo(116, 206); c.lineTo(116, 104); c.arc(84, 104, 32, 0, Math.PI, true); c.lineTo(52, 160); c.stroke(); c.beginPath(); c.moveTo(24, 150); c.lineTo(80, 150); c.lineTo(52, 192); c.fill();
+  }), 1, 1), placaRetorno = mat('#ffffff', 0.5, 0, { map: avisoRetorno, emissive: '#ffffff', emissiveMap: avisoRetorno, emissiveIntensity: 0.18 });
+  const sitios = [{ x: 11.6, z: -2, a: 0 }, { x: CONTRA - 11.6, z: -P + 2, a: Math.PI }];
+  plantar(caja(2.8, 1.4, 0.06).translate(0, 3.2, 0.08), placaRetorno, sitios.map((q) => ({ ...q, y: 0 })), false, 9);
+  plantar(cilindro(0.07, 3.9, 10).translate(0, 1.95, 0), galvanizado, sitios.map((q) => ({ ...q, y: 0 })), true, 9);
   // Avisos verdes sobre la vía
   const salida = textura(lienzo(512, 160, (c) => {
     c.fillStyle = '#0b6b3a'; c.fillRect(0, 0, 512, 160); c.strokeStyle = '#fff'; c.lineWidth = 6; c.strokeRect(9, 9, 494, 142);
@@ -447,44 +462,53 @@ export function crearMundo(renderer, celular, rapido) {
 
   const cordillera = montanas();
   escena.add(cordillera);
-  let rumbo = 0, kAhora = 0, sombra = 0;
+  for (const m of largos) m.userData.z = m.position.z;
+  let rumbo = 0, sombra = 0;
 
-  const trasera = (si) => { fichas[0].g.visible = si; fichas[1].g.visible = si || fichas[1].g.position.z < P + 45; }; // lo de atrás solo se dibuja si alguien lo mira
+  // Lo que queda a espaldas de la cámara no se dibuja, salvo que alguien lo mire (espejo o sonda)
+  let miraZ = -1;
+  const trasera = (si) => { for (const { g } of fichas) g.visible = si || (miraZ < -0.85 ? g.position.z < P + 45 : miraZ > 0.85 ? g.position.z > -45 : true); };
   const guardada = new THREE.Vector2();
   const preparar = (esconder) => (si) => { trasera(si); u.showSunDisc.value = si ? 0 : 1; // el disco es tan brillante que quemaría toda la luz
     if (si) { guardada.copy(dobla.value); dobla.value.set(0, 0); } else dobla.value.copy(guardada); esconder?.(si); };
   const mundo = {
     escena, sol, luz: { nubes, sonda }, claridad: () => 1 - sombra * 0.85,
     iluminar(dt, x, esconder) { if (rapido) return; nubes.avanzar(performance.now() / 1000); if (dt) sonda.avanzar(x, preparar(esconder)); },
-    doblarAtras(si) { trasera(si); dobla.value.x = Math.abs(dobla.value.x) * Math.sign(kAhora) * (si ? -1 : 1); },
-    actualizar(s, avance, conMeta) {
+    verTodo: trasera,
+    // avance: metros desde el cuadro anterior; z: hacia dónde mira la cámara (-1 adelante, 1 atrás)
+    actualizar(s, avance, conMeta, z = -1, x = 0) {
+      const atras = z > 0, corre = atras ? VUELTA : 0;
+      miraZ = z;
+      largos.forEach((m) => { m.position.z = m.userData.z + corre; });
+      agua.position.z = DETRAS - 552 + corre;
+      const lado = x < MEDIO ? CONTRA : 0, foco = -FOCO * z;
+      sol.position.copy(dirSol).multiplyScalar(130); sol.position.x += lado; sol.position.z += foco; sol.target.position.set(lado, 0, foco);
       const k = curva(s);
-      kAhora = k;
       rumbo += k * avance;
       cordillera.rotation.y = rumbo;
       dobla.value.set(k, Math.sin(s / 340) / 5200);
       tex.map.offset.y = tex.roughnessMap.offset.y = (s / 12) % 1;
       tex.bumpMap.offset.y = (s / 2) % 1;
-      const base = Math.floor(s / P);
+      const base = Math.floor(s / P), extra = atras ? 3 : 2;
       fichas.forEach((f, i) => {
-        f.g.position.z = (s % P) + (2 - i) * P;
-        const cerca = f.g.position.z > -110 && f.g.position.z < P + 45; // lo lejano no gasta en sombras
+        f.g.position.z = modulo(s, P) + (extra - i) * P;
+        const cerca = f.g.position.z > (atras ? -45 : -110) && f.g.position.z < P + (atras ? 110 : 45); // lo lejano no gasta en sombras
         for (const m of f.sombras) m.castShadow = cerca;
-        const n = base + i - 2, z = zonaDe(n), mar = conMar(z);
-        f.zonas.forEach((q, k) => { q.visible = k === z; });
+        const n = base + i - extra, z = zonaDe(n), mar = conMar(z), barrera = hayRetorno(n) ? 9 : 8;
+        f.zonas.forEach((q, k) => { q.visible = k === z || k === barrera; });
         f.tierra[0].visible = !mar; f.tierra[1].visible = z !== 4;
         f.corte.visible = mar !== conMar(zonaDe(n - 1)) || (z === 4) !== (zonaDe(n - 1) === 4);
         f.boca.visible = z === 5 && zonaDe(n - 1) !== 5; f.salida.visible = z === 5 && zonaDe(n + 1) !== 5;
       });
-      agua.visible = [0, 1, 2, 3, 4].some((i) => conMar(zonaDe(base + i - 2)));
+      agua.visible = [0, 1, 2, 3, 4].some((i) => conMar(zonaDe(base + i - extra)));
       olas.offset.set(performance.now() / 90000, (s / 12) % 1 + performance.now() / 60000);
       // Dentro del túnel no entra el sol
       const dentro = zonaDe(base) === 5 ? 1 : 0;
-      sombra += (dentro - sombra) * Math.min(1, avance / 25);
+      sombra += (dentro - sombra) * Math.min(1, Math.abs(avance) / 25);
       sol.intensity = 2.6 * (1 - sombra * 0.95); escena.environmentIntensity = 1.15 * (rapido ? 1 - sombra * 0.5 : 1); // con la sonda, el túnel ya se oscurece solo
-      const radar = Math.max(1, Math.ceil((s - 30) / CADA_RADAR)) * CADA_RADAR;
+      const radar = Math.max(1, atras ? Math.floor((s + 30) / CADA_RADAR) : Math.ceil((s - 30) / CADA_RADAR)) * CADA_RADAR;
       portico.position.z = s - radar; avisoRadar.position.z = s - radar + 300;
-      portico.visible = !conMeta && radar - s < 620; avisoRadar.visible = !conMeta && radar - s - 300 < 620 && radar - s - 300 > -30;
+      portico.visible = !conMeta && Math.abs(radar - s) < 620; avisoRadar.visible = !conMeta && Math.abs(radar - s - 300) < 620;
       meta.visible = conMeta && s > META - 600 && s < META + 20;
       meta.position.z = s - META;
       trasera(false);

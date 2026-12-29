@@ -11,7 +11,7 @@ if (rol === 'service_role' || clave.startsWith('sb_secret_')) throw new Error('E
 if (!url || !clave) console.warn('AVISO: sin SUPABASE_URL o SUPABASE_ANON_KEY; el juego queda sin carreras en línea.');
 
 const { outputFiles } = await build({
-  entryPoints: ['src/juego.js'], bundle: true, minify: true, write: false, format: 'iife', target: 'es2020', charset: 'utf8',
+  entryPoints: ['src/juego.js'], bundle: true, minify: true, write: false, format: 'iife', target: 'es2020', charset: 'utf8', loader: { '.bin': 'binary' },
   define: { SUPABASE_URL: JSON.stringify(url), SUPABASE_CLAVE: JSON.stringify(clave) },
 });
 const js = outputFiles[0].text.replaceAll('</script', '<\\/script');

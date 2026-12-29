@@ -2,7 +2,16 @@
 
 Juégalo aquí: https://josuesolis0102-alt.github.io/carrera-en-moto/
 
-Juego de motos en 3D para el navegador: celular, tablet o computadora. Cinco motos (Yamaha MT-09, Yamaha R1, BMW S1000RR, Kawasaki Z900 y Honda Africa Twin), tres escapes con su propio sonido, modo solo y carreras en línea de hasta 4 personas.
+Juego de motos en 3D para el navegador: celular, tablet o computadora. Tú aceleras, frenas y giras; puedes parar y cambiar de calzada en los retornos. Cinco motos (Yamaha MT-09, Yamaha R1, BMW S1000RR, Kawasaki Z900 y Honda Africa Twin), tres escapes con su propio sonido, modo solo y carreras en línea de hasta 4 personas.
+
+## Controles
+
+| | Computadora | Celular |
+|---|---|---|
+| Acelerar | Flecha arriba o W | Botón Acelerar |
+| Frenar | Flecha abajo, S o espacio | Botón Freno |
+| Girar | Flechas o A y D | Deslizar el control de la izquierda |
+| Cámara | C | Botón Cámara |
 
 ## Jugar en esta computadora
 
@@ -41,6 +50,10 @@ Cada cambio en `main` se publica solo en GitHub Pages (`.github/workflows/public
 | `src/sonido.js` | Motor, escapes y golpes |
 | `src/online.js` | Salas en vivo |
 | `src/piloto.js` | El piloto: cara, ropa a elección y movimiento |
+| `src/trajes.js` | Dibujos de la ropa, zapatillas y cascos |
+| `src/modelos.js` | Lee las piezas hechas en Blender |
+| `blender/` | Guiones que modelan el piloto y la moto; el resultado queda en `blender/partes/`. Ejemplo: `blender --background --factory-startup --python blender/piloto.py -- calle` |
+| `src/muneco.js` | Física del cuerpo del piloto al caerse |
 | `src/garaje.js` | El garaje del menú |
 | `src/juego.js`, `src/index.html` | Controles, cámara y pantallas |
 | `public/` | Ícono y modo sin internet |

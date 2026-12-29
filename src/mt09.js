@@ -1,5 +1,6 @@
 // Yamaha MT-09 pieza por pieza. m.cara: 'doble' (2018, dos faros) u 'ojo' (2021 en adelante, un proyector).
 import * as THREE from 'three';
+import { malla, parejas } from './modelos.js';
 import { bola, caja, cilindro, cuerpo, lienzo, luz, mat, palo, tubo } from './formas.js';
 
 const goma = mat('#0f1011', 0.9), negro = mat('#1f2124', 0.4, 0.45), mate = mat('#1d1e20', 0.82), motor = mat('#4a4e53', 0.42, 0.75);
@@ -21,7 +22,15 @@ export function lamina(lado, x, grosor, puntos, panza, bisel = 0.006) {
 }
 const giraX = [0, 0, Math.PI / 2]; // cilindros acostados, a lo ancho
 
+const cintas = {}, franja = (c) => (cintas[c] ??= mat(c, 0.35, 0.1));
+const conSombra = (m) => { const q = m.clone(); q.vertexColors = true; return q; }; // para las piezas de Blender
+const mateS = conSombra(mate), asientoS = conSombra(asiento);
+
 export function chasisMT(a, m, col, det, tipo) {
+  const colS = conSombra(col), franjaS = m.linea && conSombra(det);
+  a.sueltas.push(malla('tanque', colS), malla('asiento', asientoS), ...parejas('panel', colS), ...parejas('toma', mateS), ...parejas('colin', colS), ...parejas('tapa', mateS), ...parejas('guarda', colS), ...parejas(m.cara === 'ojo' ? 'caraOjo' : 'caraDoble', colS),
+    ...parejas(m.linea ? 'rotuloA' : 'rotuloB', rotulo(m.linea ? 'MT-09' : 'MT-09 SP', m.linea ? '#19c7c9' : '#d5d9dc'), true));
+  if (m.linea) a.sueltas.push(...parejas('cintaA', franjaS)); else a.sueltas.push(...parejas('cintaB', franja(m.cinta ?? m.acento)), ...parejas('cintaC', franja('#1aa9b8')));
   const horq = mat(m.horquilla, 0.24, 0.9), marco = m.cara === 'ojo' ? negro : mate;
   // ---------- Horquilla invertida, pinzas radiales y guardabarros ----------
   for (const x of [-1, 1]) {
@@ -37,7 +46,6 @@ export function chasisMT(a, m, col, det, tipo) {
     for (const [z, y] of [[-0.633, 0.375], [-0.61, 0.425]]) a.poner(aluminio, cilindro(0.016, 0.012, 16), [x * 0.108, y, z], giraX);
     a.poner(goma, tubo([[x * 0.1, 0.45, -0.6], [x * 0.135, 0.62, -0.62], [x * 0.13, 0.82, -0.57], [x * 0.09, 1.0, -0.5]], 0.005, 6));
     a.poner(naranja, caja(0.01, 0.05, 0.022), [x * 0.139, 0.53, -0.635], [0.36, 0, 0]); // reflector
-    a.poner(col, lamina(x, 0.072, 0.012, [[-0.8, 0.6], [-0.66, 0.645], [-0.585, 0.6], [-0.6, 0.5], [-0.655, 0.52], [-0.72, 0.585]])); // costado del guardabarros
   }
   const arco = (r, w, desde, largo, alto = 0.022) => new THREE.LatheGeometry([[r - alto, w], [r - 0.004, w * 0.82], [r + 0.004, w * 0.4], [r + 0.006, 0], [r + 0.004, -w * 0.4], [r - 0.004, -w * 0.82], [r - alto, -w]].map(([p, q]) => new THREE.Vector2(p, q)), 26, desde, largo).rotateZ(Math.PI / 2);
   // Sobre la rueda: el ángulo 0 mira hacia atrás y crece hacia arriba
@@ -106,28 +114,12 @@ export function chasisMT(a, m, col, det, tipo) {
   }
 
   // ---------- Tanque, tomas de aire y costados ----------
-  a.poner(col, cuerpo([
-    { z: -0.415, b: 0.9, t: 0.99, w: 0.06, e: 3 }, { z: -0.36, b: 0.84, t: 1.055, w: 0.125, e: 2.8, k: 0.25 }, { z: -0.27, b: 0.82, t: 1.092, w: 0.165, e: 2.8, k: 0.32 }, { z: -0.16, b: 0.8, t: 1.098, w: 0.176, e: 2.8, k: 0.34 },
-    { z: -0.05, b: 0.79, t: 1.066, w: 0.165, e: 2.8, k: 0.35 }, { z: 0.04, b: 0.79, t: 1.0, w: 0.13, e: 2.8, k: 0.3 }, { z: 0.11, b: 0.79, t: 0.92, w: 0.1, e: 2.8, k: 0.2 }], 44));
   a.poner(mate, cuerpo([{ z: -0.4, b: 1.0, t: 1.045, w: 0.045, e: 3 }, { z: -0.3, b: 1.06, t: 1.1, w: 0.055, e: 3 }, { z: -0.2, b: 1.07, t: 1.106, w: 0.05, e: 3 }, { z: -0.12, b: 1.05, t: 1.092, w: 0.02, e: 3 }]));
   a.poner(negro, cilindro(0.041, 0.014, 32), [0, 1.108, -0.2], [0.02, 0, 0]); a.poner(acero, cilindro(0.017, 0.017, 20), [0, 1.109, -0.2], [0.02, 0, 0]);
   for (const x of [-1, 1]) {
-    // Panel grande con filo que cubre el costado del tanque y baja hasta el radiador
-    const panza = (z, y) => 0.045 * Math.exp(-(((z + 0.3) / 0.16) ** 2)) - 0.05 * Math.max(0, (y - 0.93) / 0.1);
-    a.poner(col, lamina(x, 0.158, 0.016, [[-0.47, 0.93], [-0.42, 0.985], [-0.3, 1.0], [-0.13, 0.94], [0.02, 0.865], [0.06, 0.81], [-0.05, 0.815], [-0.17, 0.84], [-0.28, 0.79], [-0.35, 0.72], [-0.41, 0.77], [-0.45, 0.85]], panza, 0.008));
-    a.poner(mate, lamina(x, 0.17, 0.014, [[-0.505, 0.9], [-0.46, 0.945], [-0.37, 0.93], [-0.31, 0.85], [-0.35, 0.735], [-0.41, 0.68], [-0.45, 0.77], [-0.49, 0.84]], (z) => 0.04 * Math.exp(-(((z + 0.33) / 0.15) ** 2)), 0.007)); // boca de la toma
     for (let i = 0; i < 4; i++) a.poner(negro, caja(0.012, 0.006, 0.09), [x * 0.218, 0.79 + i * 0.03, -0.41 + i * 0.003], [0.35, 0, 0]);
-    a.poner(m.linea ? det : franja(m.cinta ?? m.acento), lamina(x, 0.178, 0.004, m.linea ? [[-0.05, 0.9], [-0.02, 0.89], [0.03, 0.835], [-0.005, 0.83]] : [[-0.36, 0.97], [-0.32, 0.975], [-0.2, 0.87], [-0.235, 0.868]], panza, 0.002));
-    if (!m.linea) a.poner(franja('#1aa9b8'), lamina(x, 0.178, 0.004, [[-0.31, 0.975], [-0.285, 0.975], [-0.17, 0.87], [-0.193, 0.87]], panza, 0.002));
-    const g = new THREE.PlaneGeometry(0.2, 0.05).rotateY((x * Math.PI) / 2); // rótulo pegado al panel
-    a.poner(rotulo(m.linea ? 'MT-09' : 'MT-09 SP', m.linea ? '#19c7c9' : '#d5d9dc'), g, [x * (m.linea ? 0.222 : 0.198), m.linea ? 0.9 : 0.853, m.linea ? -0.2 : -0.085], [m.linea ? 0.3 : 0.42, 0, 0]);
-    // Tapas laterales bajo el asiento y colín filoso
-    a.poner(mate, lamina(x, 0.108, 0.02, [[0.03, 0.8], [0.14, 0.815], [0.26, 0.8], [0.2, 0.72], [0.1, 0.66], [0.05, 0.72]]));
-    a.poner(col, lamina(x, 0.075, 0.03, [[0.2, 0.795], [0.34, 0.845], [0.56, 0.925], [0.82, 0.985], [0.86, 0.972], [0.8, 0.925], [0.58, 0.86], [0.36, 0.785], [0.24, 0.765]], (z) => 0.03 - 0.07 * Math.max(0, (z - 0.25) / 0.6), 0.007));
     a.poner(negro, palo([0, 0.61, 0.99], [x * 0.13, 0.63, 0.98], 0.006)); a.poner(naranja, bola(0.019, 14).scale(0.9, 0.9, 1.3), [x * 0.142, 0.632, 0.98]);
   }
-  a.poner(asiento, cuerpo([{ z: 0.0, b: 0.82, t: 0.92, w: 0.07, e: 3 }, { z: 0.07, b: 0.8, t: 0.882, w: 0.1, e: 3 }, { z: 0.2, b: 0.8, t: 0.868, w: 0.135, e: 3.4 }, { z: 0.36, b: 0.82, t: 0.885, w: 0.138, e: 3.4 }, { z: 0.43, b: 0.84, t: 0.93, w: 0.118, e: 3 }], 36));
-  a.poner(asiento, cuerpo([{ z: 0.42, b: 0.87, t: 0.955, w: 0.105, e: 3 }, { z: 0.55, b: 0.9, t: 0.985, w: 0.1, e: 3 }, { z: 0.76, b: 0.94, t: 1.0, w: 0.062, e: 3 }], 36));
   a.poner(mate, cuerpo([{ z: 0.3, b: 0.76, t: 0.84, w: 0.1, e: 4 }, { z: 0.6, b: 0.85, t: 0.92, w: 0.07, e: 4 }, { z: 0.82, b: 0.925, t: 0.965, w: 0.04, e: 4 }]));
   a.poner(roja, cuerpo([{ z: 0.79, b: 0.93, t: 0.972, w: 0.05, e: 4 }, { z: 0.868, b: 0.955, t: 0.98, w: 0.036, e: 4 }]));
   // Guardabarros trasero y portaplaca sujetos al basculante
@@ -140,15 +132,13 @@ export function chasisMT(a, m, col, det, tipo) {
   if (m.cara === 'ojo') {
     a.poner(negro, cuerpo([{ z: -0.71, b: 0.84, t: 0.93, w: 0.052, e: 4 }, { z: -0.66, b: 0.81, t: 0.98, w: 0.082, e: 4, k: 0.1 }, { z: -0.56, b: 0.83, t: 1.03, w: 0.098, e: 4, k: 0.15 }, { z: -0.5, b: 0.87, t: 1.03, w: 0.085, e: 4 }]));
     a.poner(acero, new THREE.TorusGeometry(0.035, 0.005, 10, 32), [0, 0.88, -0.712]); a.poner(cristal, cilindro(0.034, 0.03, 32), [0, 0.88, -0.702], [Math.PI / 2, 0, 0]); a.poner(blanca, bola(0.024, 20).scale(1, 1, 0.5), [0, 0.88, -0.716]);
-    for (const x of [-1, 1]) { a.poner(blanca, palo([x * 0.05, 0.955, -0.687], [x * 0.07, 0.885, -0.688], 0.006)); a.poner(blanca, palo([x * 0.07, 0.885, -0.688], [x * 0.05, 0.835, -0.69], 0.006)); a.poner(col, lamina(x, 0.09, 0.012, [[-0.67, 0.93], [-0.58, 1.03], [-0.48, 1.04], [-0.5, 0.92], [-0.58, 0.86]])); }
+    for (const x of [-1, 1]) { a.poner(blanca, palo([x * 0.05, 0.955, -0.687], [x * 0.07, 0.885, -0.688], 0.006)); a.poner(blanca, palo([x * 0.07, 0.885, -0.688], [x * 0.05, 0.835, -0.69], 0.006)); }
   } else {
     a.poner(negro, cuerpo([{ z: -0.72, b: 0.85, t: 0.885, w: 0.045, e: 4 }, { z: -0.66, b: 0.81, t: 0.95, w: 0.1, e: 4, k: 0.12 }, { z: -0.57, b: 0.82, t: 1.01, w: 0.122, e: 4, k: 0.2 }, { z: -0.5, b: 0.87, t: 1.02, w: 0.1, e: 4 }]));
     for (const x of [-1, 1]) {
       a.poner(cristal, bola(0.036, 18).scale(1.25, 0.62, 0.55), [x * 0.062, 0.9, -0.678], [0, x * -0.5, x * 0.38]);
       a.poner(blanca, caja(0.05, 0.0075, 0.01), [x * 0.062, 0.915, -0.694], [0, x * -0.5, x * 0.38]); a.poner(blanca, caja(0.036, 0.0075, 0.01), [x * 0.058, 0.893, -0.7], [0, x * -0.5, x * 0.38]);
-      a.poner(col, lamina(x, 0.112, 0.012, [[-0.68, 0.9], [-0.6, 0.985], [-0.49, 1.03], [-0.47, 0.96], [-0.54, 0.87], [-0.62, 0.84]], (z) => -0.16 * Math.max(0, -0.56 - z)));
     }
     a.poner(mate, cuerpo([{ z: -0.66, b: 0.945, t: 0.965, w: 0.07, e: 3 }, { z: -0.57, b: 1.0, t: 1.05, w: 0.1, e: 3 }, { z: -0.51, b: 1.01, t: 1.085, w: 0.09, e: 3 }]));
   }
 }
-const cintas = {}, franja = (c) => (cintas[c] ??= mat(c, 0.35, 0.1));

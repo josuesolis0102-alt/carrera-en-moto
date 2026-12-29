@@ -54,6 +54,7 @@ export function palo(a, b, r, r2 = r) {
 
 export class Armador {
   piezas = new Map();
+  sueltas = []; // mallas ya listas, como las de Blender
   poner(material, geo, [x, y, z] = [0, 0, 0], [rx, ry, rz] = [0, 0, 0]) {
     geo.applyMatrix4(new THREE.Matrix4().compose(
       new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1)));
@@ -63,6 +64,7 @@ export class Armador {
   }
   armar() {
     const g = new THREE.Group();
+    if (this.sueltas.length) g.add(...this.sueltas);
     for (const [material, geos] of this.piezas) {
       const m = new THREE.Mesh(mergeGeometries(geos), material);
       m.castShadow = !material.transparent;

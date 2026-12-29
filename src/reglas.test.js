@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { frente, HUESOS } from './muneco.js';
@@ -232,4 +233,8 @@ test('mientras más tiempo te siguen, más nivel, más patrullas y más rápidas
   assert.equal(pol.nivel, 5); assert.equal(pol.unidades.length, 3); assert.ok(tope[1] > 50 && tope[5] > tope[3] && tope[3] > tope[1] && tope[5] < 78 * 0.95);
   let fin = null, t = 0; while (!fin && t < 30) { p.s = pol.unidades[0].s + 200; fin = pasoPolicia(pol, p, [], 78, 1 / 60); t += 1 / 60; }
   assert.equal(fin, 'escapaste'); assert.ok(t > 8); assert.equal(pol.unidades.length, 0);
+});
+
+test('el juego activa el modo sin internet', () => {
+  assert.match(readFileSync(new URL('./juego.js', import.meta.url), 'utf8'), /serviceWorker\?\.register\('sw\.js'\)/);
 });

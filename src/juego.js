@@ -691,3 +691,6 @@ setTimeout(async () => {
 
 // Para pruebas desde la consola
 globalThis.juego = { escena, mundo, reflejos, renderer, ir: (s, d = {}) => { Object.assign(yo, { s }, d); trafico.carros = []; }, info: () => ({ modo, t, ...yo, caida, pol, fps: cuadros / lento, nitidez, reflejos: conReflejos && reflejos.sirve, sombras: sol.castShadow, dibujos: renderer.info.render.calls, triangulos: renderer.info.render.triangles, carros: modo === 'corriendo' ? trafico.carros.map(({ de, ...c }) => c) : [], finales: [...finales], rivales: [...rivales].map(([id, v]) => [id, v.s, v.x]) }) };
+
+navigator.serviceWorker?.register('sw.js').catch(() => {});
+if (!rapido) navigator.serviceWorker?.ready.then(() => caches.open('moto-v1')).then(async (c) => { if (!(await c.match('piezas.bin'))) await c.add('piezas.bin'); }).catch(() => {}); // sin esto solo se pierde el modo sin internet

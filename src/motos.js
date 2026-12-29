@@ -1,6 +1,7 @@
 // Motos y piloto. La moto mira hacia -z; el eje delantero queda en z = -0.72 y el trasero en 0.71.
 import * as THREE from 'three';
 import { Armador, bola, caja, cilindro, cuerpo, lienzo, luz, mat, palo, pintura, sombraPiso, tubo } from './formas.js';
+import { chasisMT } from './mt09.js';
 import { CADERA, crearPiloto, DE_PIE } from './piloto.js';
 
 const goma = mat('#0c0c0d', 0.88), negro = mat('#141517', 0.55, 0.3), mate = mat('#1b1c1e', 0.8);
@@ -8,7 +9,7 @@ const aluminio = mat('#9aa0a5', 0.32, 0.95), motor = mat('#2a2c2f', 0.42, 0.85),
 const faro = luz('#fff6dd', 2.2), piloto = mat('#5a0000', 0.3, 0, { emissive: '#ff0800', emissiveIntensity: 1.5 }), giro = mat('#ff8a1c', 0.3);
 const visor = mat('#0a1016', 0.05, 0.9), placa = mat('#e8e8e2', 0.6);
 const parabrisas = mat('#1d2a33', 0.05, 0.2, { transparent: true, opacity: 0.45 });
-const titanio = mat('#b3aca2', 0.24, 0.95), azulado = mat('#5a63a8', 0.22, 0.95), carbono = mat('#101114', 0.28, 0.25), disco = mat('#c4c8cb', 0.42, 0.55);
+const titanio = mat('#b3aca2', 0.24, 0.95), azulado = mat('#5a63a8', 0.22, 0.95), carbono = mat('#101114', 0.28, 0.25), disco = mat('#a4a9ad', 0.36, 0.75);
 const R = 0.32;
 const franjas = {}, franja = (c) => (franjas[c] ??= mat(c, 0.35, 0.1));
 let letras;
@@ -42,12 +43,12 @@ export function ponerTablero(kmh, marcha, rpm) {
   matPantalla.map.needsUpdate = true;
 }
 
-function rueda(aro, trasera, aventura, linea) {
+function ruedaRadios(aro, trasera) {
+  const aventura = true;
   const a = new Armador(), ancho = trasera ? 0.076 : 0.054, r = aventura && !trasera ? 0.34 : R;
   const llanta = new THREE.TorusGeometry(r - ancho * 0.85, ancho * 0.85, 18, 56).scale(1, 1, 1.12);
   a.poner(goma, llanta, [0, 0, 0], [0, Math.PI / 2, 0]);
   for (const x of [-1, 1]) a.poner(aro, new THREE.TorusGeometry(r - ancho * 1.75, 0.011, 8, 48), [x * ancho * 0.62, 0, 0], [0, Math.PI / 2, 0]);
-  if (linea) for (const x of [-1, 1]) a.poner(linea, new THREE.TorusGeometry(r - ancho * 1.62, 0.0055, 8, 56), [x * ancho * 0.76, 0, 0], [0, Math.PI / 2, 0]);
   a.poner(aro, new THREE.CylinderGeometry(r - ancho * 1.7, r - ancho * 1.7, ancho * 1.3, 40, 1, true), [0, 0, 0], [0, 0, Math.PI / 2]);
   const radios = aventura ? 18 : 10, largo = r - ancho * 1.7;
   for (let i = 0; i < radios; i++) {
@@ -60,6 +61,43 @@ function rueda(aro, trasera, aventura, linea) {
     a.poner(disco, new THREE.RingGeometry(trasera ? 0.07 : 0.1, trasera ? 0.12 : 0.152, 40), [x * 0.073, 0, 0], [0, (-x * Math.PI) / 2, 0]);
   }
   if (trasera) a.poner(aluminio, new THREE.TorusGeometry(0.1, 0.008, 6, 36), [-0.08, 0, 0], [0, Math.PI / 2, 0]);
+  return a.armar();
+}
+
+let huella;
+const gomaPista = () => (huella ??= mat('#101011', 0.86, 0, { bumpScale: 3, bumpMap: (() => {
+  const t = new THREE.CanvasTexture(lienzo(1024, 256, (c) => { // u: vuelta, v: de un flanco al otro
+    c.fillStyle = '#fff'; c.fillRect(0, 0, 1024, 256); c.strokeStyle = '#000'; c.lineCap = 'round';
+    for (let i = 0; i < 16; i++) for (const l of [-1, 1]) { const x = i * 64 + (l > 0 ? 32 : 0); c.lineWidth = 7; c.beginPath(); c.moveTo(x, 128 + l * 8); c.quadraticCurveTo(x + 26, 128 + l * 34, x + 40, 128 + l * 64); c.stroke(); c.lineWidth = 5; c.beginPath(); c.moveTo(x + 46, 128 + l * 30); c.lineTo(x + 58, 128 + l * 52); c.stroke(); }
+  }));
+  t.wrapS = THREE.RepeatWrapping; return t;
+})() }));
+const torno = (p, n = 72) => new THREE.LatheGeometry(p.map(([r, x]) => new THREE.Vector2(r, x)), n).rotateZ(Math.PI / 2);
+const espejado = (p) => [...p, ...p.slice(0, -1).reverse().map(([r, x]) => [r, -x])];
+function rueda(aro, trasera, aventura, linea) {
+  if (aventura) return ruedaRadios(aro, trasera);
+  const a = new Armador(), w = trasera ? 0.092 : 0.061, k = w / 0.061;
+  a.poner(gomaPista(), torno(espejado([[0.219, 0.043 * k], [0.232, 0.056 * k], [0.255, 0.061 * k], [0.28, 0.057 * k], [0.3, 0.042 * k], [0.313, 0.022 * k], [R, 0]].map(([r, x]) => [r, -x]))));
+  a.poner(aro, torno(espejado([[0.226, 0.045 * k], [0.222, 0.051 * k], [0.214, 0.05 * k], [0.206, 0.042 * k], [0.2, 0.024 * k], [0.198, 0]].map(([r, x]) => [r, -x])).reverse()));
+  a.poner(aro, torno(espejado([[0.226, 0.045 * k], [0.222, 0.051 * k], [0.214, 0.05 * k], [0.206, 0.042 * k], [0.2, 0.024 * k], [0.198, 0]].map(([r, x]) => [r, -x]))));
+  if (linea) for (const x of [-1, 1]) a.poner(linea, new THREE.TorusGeometry(0.2225, 0.0036, 8, 72), [x * 0.0515 * k, 0, 0], [0, Math.PI / 2, 0]);
+  for (let i = 0; i < 5; i++) for (const l of [-1, 1]) { // rayo doble en Y
+    const g = (i / 5) * Math.PI * 2, f = new THREE.Shape([[-0.013, 0.034], [0.013, 0.034], [0.0085, 0.12], [0.0115, 0.204], [-0.0115, 0.204], [-0.0085, 0.12]].map(([x, y]) => new THREE.Vector2(x, y)));
+    const y = new THREE.ExtrudeGeometry(f, { depth: 0.02, bevelThickness: 0.005, bevelSize: 0.003, bevelSegments: 2 }).translate(0, 0, -0.01).rotateZ(l * 0.2).rotateY(Math.PI / 2).rotateX(g);
+    a.poner(aro, y);
+  }
+  a.poner(aro, cilindro(0.047, 0.1 * (trasera ? 1.25 : 1), 30), [0, 0, 0], [0, 0, Math.PI / 2]); a.poner(aluminio, cilindro(0.026, 0.125 * (trasera ? 1.25 : 1), 24), [0, 0, 0], [0, 0, Math.PI / 2]);
+  const [re, ri] = trasera ? [0.122, 0.082] : [0.149, 0.112], cara = new THREE.Shape(new THREE.Path().absarc(0, 0, re, 0, Math.PI * 2).getPoints(72)), centro = new THREE.Path(), n = trasera ? 24 : 36;
+  centro.setFromPoints(new THREE.Path().absarc(0, 0, ri, 0, Math.PI * 2, true).getPoints(48)); cara.holes.push(centro);
+  for (let i = 0; i < n; i++) { const g = (i / n) * Math.PI * 2, q = ri + (re - ri) * [0.25, 0.52, 0.78][i % 3], h = new THREE.Path(); h.absarc(Math.cos(g) * q, Math.sin(g) * q, 0.0042, 0, Math.PI * 2, true); cara.holes.push(h); }
+  for (const x of trasera ? [1] : [-1, 1]) {
+    a.poner(disco, new THREE.ExtrudeGeometry(cara, { depth: 0.005, bevelEnabled: false, curveSegments: 4 }), [x * (trasera ? 0.078 : 0.07) - 0.0025, 0, 0], [0, Math.PI / 2, 0]);
+    for (let i = 0; i < 5; i++) { const g = ((i + 0.5) / 5) * Math.PI * 2; for (const d of [-0.16, 0.16]) a.poner(negro, palo([x * 0.062, Math.cos(g) * 0.04, Math.sin(g) * 0.04], [x * (trasera ? 0.078 : 0.07), Math.cos(g + d) * (ri + 0.004), Math.sin(g + d) * (ri + 0.004)], 0.007, 0.006)); }
+  }
+  if (trasera) { // corona con dientes
+    const f = new THREE.Shape(), h = new THREE.Path(); for (let i = 0; i < 90; i++) { const g = (i / 90) * Math.PI * 2, q = i % 2 ? 0.108 : 0.1; f.lineTo(Math.cos(g) * q, Math.sin(g) * q); } h.absarc(0, 0, 0.07, 0, Math.PI * 2, true); f.holes.push(h);
+    a.poner(acero, new THREE.ExtrudeGeometry(f, { depth: 0.006, bevelEnabled: false }), [-0.088, 0, 0], [0, Math.PI / 2, 0]); a.poner(negro, cilindro(0.074, 0.03, 30), [-0.07, 0, 0], [0, 0, Math.PI / 2]);
+  }
   return a.armar();
 }
 
@@ -90,8 +128,33 @@ function escape(a, m, tipo) {
   }
 }
 
+function mandos(a, m) {
+  const dep = m.estilo === 'deportiva', adv = m.estilo === 'aventura';
+  // Manubrio, espejos y tablero
+  const altoM = dep ? 0.98 : adv ? 1.16 : 1.08;
+  if (dep) for (const x of [-1, 1]) a.poner(negro, palo([x * 0.1, altoM, -0.43], [x * 0.34, altoM - 0.03, -0.35], 0.014));
+  else a.poner(negro, tubo([[-0.4, altoM, -0.3], [-0.2, altoM + 0.02, -0.39], [-0.07, 1.02, -0.43], [0.07, 1.02, -0.43], [0.2, altoM + 0.02, -0.39], [0.4, altoM, -0.3]], 0.012));
+  for (const x of [-1, 1]) {
+    const px = dep ? 0.31 : 0.36, py = dep ? altoM - 0.025 : altoM + 0.003, pz = dep ? -0.36 : -0.32;
+    a.poner(goma, palo([x * (px - 0.05), py, pz - 0.02], [x * (px + 0.06), py, pz + 0.02], 0.019));
+    a.poner(aluminio, palo([x * (px - 0.07), py - 0.005, pz - 0.06], [x * (px + 0.06), py - 0.015, pz - 0.06], 0.006)); // maneta
+    a.poner(negro, palo([x * (px - 0.08), py, pz - 0.03], [x * (px + 0.04), py + 0.19, pz - 0.1], 0.006));
+    const espejo = (k) => new THREE.Shape([[-0.05, -0.022], [0.03, -0.034], [0.078, -0.012], [0.082, 0.018], [0.05, 0.034], [-0.04, 0.03], [-0.062, 0.006]].map(([u, v]) => new THREE.Vector2(x * u * k, v * k)));
+    a.poner(negro, new THREE.ExtrudeGeometry(espejo(1), { depth: 0.012, bevelThickness: 0.009, bevelSize: 0.006, bevelSegments: 3 }), [x * (px + 0.05), py + 0.2, pz - 0.108], [0, x * 0.12, 0]);
+    a.poner(visor, new THREE.ShapeGeometry(espejo(0.92)), [x * (px + 0.05), py + 0.2, pz - 0.0865], [0, x * 0.12, 0]);
+    if (adv) a.poner(mate, bola(0.085, 14).scale(1, 0.9, 0.45), [x * 0.37, altoM + 0.01, -0.4]);
+  }
+  for (const x of [-1, 1]) {
+    a.poner(goma, tubo([[x * 0.12, altoM, -0.42], [x * 0.17, 0.92, -0.56], [x * 0.14, 0.62, -0.63], [x * 0.105, R + 0.07, -0.6]], 0.006, 6));
+  }
+  a.poner(negro, cilindro(0.024, 0.045, 14), [0.2, altoM + 0.045, -0.4]);
+  a.poner(negro, caja(0.14, 0.085, 0.015), [0, 1.08, -0.5], [-0.9, 0, 0]);
+  a.poner(pantalla(), new THREE.PlaneGeometry(0.125, 0.07), [0, 1.0865, -0.4935], [-0.9, 0, 0]);
+}
+
 function chasis(m, col, det, tipo) {
   const a = new Armador(), dep = m.estilo === 'deportiva', adv = m.estilo === 'aventura';
+  if (m.cara) { chasisMT(a, m, col, det, tipo); if (tipo === 2) escape(a, m, tipo); mandos(a, m); return a.armar(); }
   const horq = mat(m.horquilla, 0.28, 0.9);
   // Horquilla, pinzas y guardabarros
   for (const x of [-1, 1]) {
@@ -145,27 +208,11 @@ function chasis(m, col, det, tipo) {
     a.poner(giro, bola(0.02, 10), [x * 0.16, 0.75, 0.84]);
   }
 
-  // Manubrio, espejos y tablero
-  const altoM = dep ? 0.98 : adv ? 1.16 : 1.08;
-  if (dep) for (const x of [-1, 1]) a.poner(negro, palo([x * 0.1, altoM, -0.43], [x * 0.34, altoM - 0.03, -0.35], 0.014));
-  else a.poner(negro, tubo([[-0.4, altoM, -0.3], [-0.2, altoM + 0.02, -0.39], [-0.07, 1.02, -0.43], [0.07, 1.02, -0.43], [0.2, altoM + 0.02, -0.39], [0.4, altoM, -0.3]], 0.012));
   for (const x of [-1, 1]) {
-    const px = dep ? 0.31 : 0.36, py = dep ? altoM - 0.025 : altoM + 0.003, pz = dep ? -0.36 : -0.32;
-    a.poner(goma, palo([x * (px - 0.05), py, pz - 0.02], [x * (px + 0.06), py, pz + 0.02], 0.019));
-    a.poner(aluminio, palo([x * (px - 0.07), py - 0.005, pz - 0.06], [x * (px + 0.06), py - 0.015, pz - 0.06], 0.006)); // maneta
-    a.poner(negro, palo([x * (px - 0.08), py, pz - 0.03], [x * (px + 0.04), py + 0.19, pz - 0.1], 0.006));
-    a.poner(negro, bola(0.06, 16).scale(1.15, 0.65, 0.25), [x * (px + 0.05), py + 0.2, pz - 0.1]);
-    a.poner(visor, new THREE.CircleGeometry(0.055, 20).scale(1.15, 0.62, 1), [x * (px + 0.05), py + 0.2, pz - 0.084]);
-    if (adv) a.poner(mate, bola(0.085, 14).scale(1, 0.9, 0.45), [x * 0.37, altoM + 0.01, -0.4]);
-  }
-  for (const x of [-1, 1]) {
-    a.poner(goma, tubo([[x * 0.12, altoM, -0.42], [x * 0.17, 0.92, -0.56], [x * 0.14, 0.62, -0.63], [x * 0.105, R + 0.07, -0.6]], 0.006, 6));
     a.poner(aluminio, cilindro(0.022, 0.03, 6), [x * 0.115, R, -0.72], [0, 0, Math.PI / 2]);
     a.poner(aluminio, cilindro(0.026, 0.04, 6), [x * 0.135, R, 0.71], [0, 0, Math.PI / 2]);
   }
-  a.poner(negro, cilindro(0.024, 0.045, 14), [0.2, altoM + 0.045, -0.4]);
-  a.poner(negro, caja(0.14, 0.085, 0.015), [0, 1.08, -0.5], [-0.9, 0, 0]);
-  a.poner(pantalla(), new THREE.PlaneGeometry(0.125, 0.07), [0, 1.0865, -0.4935], [-0.9, 0, 0]);
+  mandos(a, m);
 
   if (dep) {
     // Carenado: cara afilada, costados con salida de aire, quilla y alerones

@@ -7,13 +7,13 @@ export const V_TRAFICO = 24;
 export const V_MIN = 26; // frenar no baja de aquí: así ningún carro te alcanza por detrás
 
 export const MOTOS = [
-  { nombre: 'Yamaha MT-09', vmax: 78, acel: 9.6, manejo: 8.2, estilo: 'naked', pintura: '#454a4f', acento: '#12b5b8', aro: '#141618', linea: '#12c4c6', horquilla: '#d1931f', cilindros: 3, caballito: 0.2 },
+  { nombre: 'Yamaha MT-09', vmax: 78, acel: 9.6, manejo: 8.2, estilo: 'naked', pintura: '#5b6167', acento: '#12b5b8', aro: '#141618', linea: '#12c4c6', horquilla: '#d1931f', cilindros: 3, caballito: 0.2, cara: 'doble' },
   { nombre: 'Yamaha R1', vmax: 92, acel: 10.4, manejo: 6.8, estilo: 'deportiva', pintura: '#0b3fbf', acento: '#0a0d14', aro: '#1450d8', horquilla: '#c79a45', cilindros: 4 },
   { nombre: 'BMW S1000RR', vmax: 94, acel: 10.6, manejo: 7.0, estilo: 'deportiva', pintura: '#f1f3f5', acento: '#15171a', aro: '#1a1c1f', horquilla: '#c79a45', cilindros: 4, franjas: ['#6cb7e6', '#1f2f86', '#d3202a'], aletas: true },
   { nombre: 'Kawasaki Z900', vmax: 80, acel: 9.4, manejo: 7.7, estilo: 'naked', pintura: '#3fae1d', acento: '#15181a', aro: '#1b1e20', horquilla: '#2a2d30', cilindros: 4 },
   { nombre: 'Honda Africa Twin', vmax: 68, acel: 8.6, manejo: 9.2, estilo: 'aventura', pintura: '#c9181e', acento: '#f0f2f3', aro: '#c79a45', horquilla: '#c79a45', cilindros: 2 },
   // Las nuevas van al final: el número de cada moto queda guardado en los celulares
-  { nombre: 'Yamaha MT-09 SP', vmax: 81, acel: 9.9, manejo: 8.3, estilo: 'naked', pintura: '#26292d', acento: '#d8352a', aro: '#1497d4', horquilla: '#17191b', cilindros: 3, caballito: 0.22 },
+  { nombre: 'Yamaha MT-09 SP', vmax: 81, acel: 9.9, manejo: 8.3, estilo: 'naked', pintura: '#33373c', acento: '#d8352a', aro: '#1497d4', horquilla: '#17191b', cilindros: 3, caballito: 0.22, cara: 'ojo' },
   { nombre: 'Kawasaki Ninja ZX-10R', vmax: 93, acel: 10.5, manejo: 6.9, estilo: 'deportiva', pintura: '#35c41a', acento: '#111315', aro: '#15171a', horquilla: '#1c1e20', cilindros: 4, franjas: ['#f2f4f5', '#111315', '#f2f4f5'], sinLetras: true, aletas: true },
 ];
 export const ESCAPES = ['De serie', 'Deportivo de carbono', 'Doble de titanio'];

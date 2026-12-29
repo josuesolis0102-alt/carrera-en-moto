@@ -38,7 +38,7 @@ export function crearGaraje(renderer) {
     roughnessMap: foto(512, 512, (c) => {
       c.fillStyle = '#009600'; c.fillRect(0, 0, 512, 512);
       for (let i = 0; i < 60; i++) mancha(c, r() * 512, r() * 512, 20 + r() * 70, r() < 0.5 ? '0,95,0' : '0,215,0', 0.35);
-      for (const [x, y, q] of charcos) for (let i = 0; i < 3; i++) mancha(c, x / 2, y / 2, q / 2, '0,8,0', 0.85);
+      for (const [x, y, q] of charcos) for (let i = 0; i < 3; i++) mancha(c, x / 2, y / 2, q / 2, '0,60,0', 0.8);
     }, false),
   }));
   piso.receiveShadow = true;
@@ -108,12 +108,13 @@ export function crearGaraje(renderer) {
   a.poner(acero, palo([-0.13, 0.32, 0.12], [-0.33, 0.01, 0.06], 0.013)); a.poner(negro, cilindro(0.035, 0.012, 14), [-0.335, 0.008, 0.06]); // pata de apoyo
   escena.add(a.armar());
 
-  const foco = new THREE.SpotLight('#fff6ea', 46, 14, 0.95, 0.9, 2);
+  const foco = new THREE.SpotLight('#fff6ea', 70, 14, 0.95, 0.9, 2);
   foco.position.set(1.7, 4.1, -1.9); foco.target.position.set(-0.2, 0.2, -0.3);
-  foco.castShadow = true; foco.shadow.mapSize.setScalar(1024); foco.shadow.bias = -0.002; foco.shadow.normalBias = 0.04; foco.shadow.radius = 5;
+  foco.castShadow = true; foco.shadow.mapSize.setScalar(2048); foco.shadow.camera.near = 1; foco.shadow.bias = -0.0035; foco.shadow.normalBias = 0.05; foco.shadow.radius = 4;
   const fria = new THREE.PointLight('#cfe2ff', 16, 9, 2); fria.position.set(-3.4, 2.5, -2.4);
   const fria2 = new THREE.PointLight('#cfe2ff', 16, 9, 2); fria2.position.set(-3.4, 2.5, 2.6);
-  escena.add(foco, foco.target, fria, fria2);
+  const relleno = new THREE.PointLight('#fff2e2', 9, 7, 2); relleno.position.set(3.2, 1.5, -1.6); // para que se lea el motor
+  escena.add(foco, foco.target, fria, fria2, relleno);
   // Los reflejos de la moto son los del propio garaje
   const pmrem = new THREE.PMREMGenerator(renderer);
   escena.environment = pmrem.fromScene(escena, 0.01, 0.1, 30, { position: new THREE.Vector3(0.3, 1.1, 0) }).texture;

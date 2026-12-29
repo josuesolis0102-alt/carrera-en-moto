@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { caja, cilindro, lienzo, mat } from './formas.js';
+import { bola, caja, cilindro, lienzo, mat } from './formas.js';
 import { cielo as luzCielo, simplificar } from './ligero.js';
 import { crearNubes, crearSonda } from './efectos.js';
 import { azar, CADA_RADAR, CONTRA, curva, FICHA as P, hayRetorno, LIMITE_KMH, META, RETORNO, zonaDe } from './reglas.js';
@@ -83,9 +83,9 @@ function edificio() {
   return g;
 }
 
-function terreno(l) {
+function terreno(l, tonoSeco = '#b9a565', tonoVerde = '#6d8a3c') {
   const nx = 24, nz = 38, largo = P, g = new THREE.PlaneGeometry(1, largo, nx, nz).rotateX(-Math.PI / 2);
-  const p = g.attributes.position, col = [], c = new THREE.Color(), seco = new THREE.Color('#b9a565'), verde = new THREE.Color('#6d8a3c');
+  const p = g.attributes.position, col = [], c = new THREE.Color(), seco = new THREE.Color(tonoSeco), verde = new THREE.Color(tonoVerde);
   for (let i = 0; i < p.count; i++) {
     const u = p.getX(i) * l + 0.5, x = l * ((l < 0 ? 31.8 : 10.4) + u ** 1.8 * 200), z = p.getZ(i) - P / 2;
     p.setXYZ(i, x, alto(x, z), z);
@@ -250,9 +250,10 @@ export function crearMundo(renderer, celular, rapido) {
     grano(c, 512, 512, 26000, ['rgba(60,70,35,.3)', 'rgba(255,250,215,.26)', 'rgba(90,75,45,.25)', 'rgba(40,55,25,.3)'], 4);
   }), 1, 1);
   const suelo = mat('#ffffff', 1, 0, { map: pasto, vertexColors: true, side: THREE.DoubleSide }), orillas = [terreno(-1), terreno(1)];
+  const suelos = Object.fromEntries([[10, '#efc48a', '#d9a066'], [11, '#ffffff', '#e4ecf6'], [12, '#e8c13c', '#7fa536']].map(([z, a, b]) => [z, [terreno(-1, a, b), terreno(1, a, b)]]));
   // Cinco fichas de 240 m; cada una muestra la zona que le toca según los kilómetros recorridos
   const fichas = Array.from({ length: 5 }, () => {
-    const g = new THREE.Group(), zonas = Array.from({ length: 10 }, () => new THREE.Group());
+    const g = new THREE.Group(), zonas = Array.from({ length: 13 }, () => new THREE.Group());
     const tierra = orillas.map((o) => { const m = new THREE.Mesh(o, suelo); m.receiveShadow = true; m.frustumCulled = false; return m; }), corte = new THREE.Group(), boca = new THREE.Group(), salida = new THREE.Group();
     salida.position.z = -P;
     g.add(...zonas, ...tierra, corte, boca, salida); escena.add(g);
@@ -308,6 +309,19 @@ export function crearMundo(renderer, celular, rapido) {
   for (let i = 0; i < pp.count; i++) { const [x, y, z] = [pp.getX(i), pp.getY(i), pp.getZ(i)], k = 1 + 0.16 * Math.sin(x * 4 + y * 3) + 0.12 * Math.sin(z * 6 - y * 5); pp.setXYZ(i, x * k * 1.2, y * k * 0.7, z * k); }
   piedra.computeVertexNormals();
   plantar(piedra, mat('#85807a', 0.95), bosque(60, 9.5, 80).map((b) => ({ ...b, e: 0.3 + r() ** 3 * 2.4 })), true, 3);
+  // 10 desierto: cactus, rocas rojas y mesetas al fondo
+  const brazo = (l, y, h) => [cilindro(0.17, 0.9, 10).rotateZ(Math.PI / 2).translate(l * 0.5, y, 0), cilindro(0.17, h, 10).translate(l * 0.92, y + h / 2 - 0.1, 0), bola(0.17, 10).translate(l * 0.92, y + h - 0.1, 0)];
+  const cactus = mergeGeometries([cilindro(0.24, 4, 12, 0.28).translate(0, 2, 0), bola(0.24, 12).translate(0, 4, 0), ...brazo(1, 1.7, 1.5), ...brazo(-1, 2.2, 1.1)]);
+  plantar(cactus, mat('#5d7a3e', 0.9), bosque(34, 9.5, 75), true, 10);
+  plantar(piedra, mat('#b5663c', 0.95), bosque(48, 9.5, 90).map((b) => ({ ...b, e: 0.3 + r() ** 3 * 3 })), true, 10); plantar(...P4, bosque(120, 7.5, 40), false, 10);
+  plantar(cilindro(0.72, 1, 14, 1).translate(0, 0.5, 0), mat('#b8683f', 0.98), Array.from({ length: 5 }, (_, i) => { const x = i % 2 ? 105 + r() * 60 : -150 - r() * 50, z = -(i + r()) * (P / 5); return { x, z, y: alto(x, z) - 6, a: r() * 6, t: [16 + r() * 22, 24 + r() * 26, 14 + r() * 16] }; }), false, 10);
+  // 11 nieve: pinos escarchados y piedras blancas
+  const nevado = P1[1].clone(); nevado.color.setRGB(9, 5.2, 19); nevado.userData = P1[1].userData;
+  plantar(P1[0], nevado, bosque(110, 10.5, 100), true, 11); plantar(piedra, mat('#dfe6ee', 0.8), bosque(50, 9, 80).map((b) => ({ ...b, e: 0.3 + r() ** 3 * 2.2 })), true, 11);
+  // 12 campos sembrados con molinos de viento
+  const aspas = [0, 1, 2].map((i) => caja(0.55, 13, 0.16).translate(0, 6.6, 0).rotateZ((i * Math.PI * 2) / 3 + 0.4).translate(0, 30, 1.2));
+  plantar(mergeGeometries([cilindro(0.45, 30, 12, 0.95).translate(0, 15, 0), caja(1.1, 1.1, 2.8).translate(0, 30, -0.1), ...aspas]), mat('#e9ecee', 0.55), Array.from({ length: 6 }, (_, i) => { const x = i % 2 ? 40 + r() * 70 : -70 - r() * 60, z = -(i + r() * 0.6) * (P / 6); return { x, z, y: alto(x, z) - 0.6 }; }), true, 12);
+  plantar(...P4, bosque(520, 7.5, 55), false, 12); plantar(...P2, bosque(14, 14, 80), true, 12); plantar(...P3, bosque(26, 9, 60), true, 12);
 
   const galvanizado = mat('#a3a7a9', 0.62, 0.35);
   const largoB = LEJOS + DETRAS;
@@ -504,6 +518,7 @@ export function crearMundo(renderer, celular, rapido) {
         for (const m of f.sombras) m.castShadow = cerca && !rapido;
         const n = base + i - extra, z = zonaDe(n), mar = conMar(z), barrera = hayRetorno(n) ? 9 : 8;
         f.zonas.forEach((q, k) => { q.visible = k === z || k === barrera; });
+        f.tierra.forEach((m, k) => { m.geometry = (suelos[z] ?? orillas)[k]; });
         f.tierra[0].visible = !mar; f.tierra[1].visible = z !== 4;
         f.corte.visible = mar !== conMar(zonaDe(n - 1)) || (z === 4) !== (zonaDe(n - 1) === 4);
         f.boca.visible = z === 5 && zonaDe(n - 1) !== 5; f.salida.visible = z === 5 && zonaDe(n + 1) !== 5;

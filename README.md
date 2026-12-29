@@ -4,6 +4,8 @@ Juégalo aquí: https://josuesolis0102-alt.github.io/carrera-en-moto/
 
 Juego de motos en 3D para el navegador: celular, tablet o computadora. Tú aceleras, frenas y giras; puedes parar y cambiar de calzada en los retornos. Cinco motos (Yamaha MT-09, Yamaha R1, BMW S1000RR, Kawasaki Z900 y Honda Africa Twin), tres escapes con su propio sonido, modo solo y carreras en línea de hasta 4 personas.
 
+En celular se juega en horizontal. Pasar un radar a más de 120 km/h llama a la policía: cada 25 segundos que te siga sube un nivel (hasta 5), con más patrullas y más velocidad. Para perderla hay que mantenerse a más de 60 metros unos segundos.
+
 ## Controles
 
 | | Computadora | Celular |
@@ -12,6 +14,9 @@ Juego de motos en 3D para el navegador: celular, tablet o computadora. Tú acele
 | Frenar | Flecha abajo, S o espacio | Botón Freno |
 | Girar | Flechas o A y D | Deslizar el control de la izquierda |
 | Cámara | C | Botón Cámara |
+| Corte del motor | X | Botón Corte, o mantener el dedo sobre la moto en el garaje |
+| Reversa | Mantener el freno ya detenido | Mantener Freno ya detenido |
+| Dar la vuelta (solo) | Q | Botón Dar la vuelta |
 
 ## Jugar en esta computadora
 

@@ -1,12 +1,1 @@
-{
-  "name": "Carrera en moto",
-  "short_name": "Motos",
-  "lang": "es",
-  "start_url": "./",
-  "display": "fullscreen",
-  "background_color": "#0e1214",
-  "theme_color": "#0e1214",
-  "icons": [
-    { "src": "icono.png", "sizes": "512x512", "type": "image/png" }
-  ]
-}
+{"name":"Carrera en moto","short_name":"Motos","lang":"es","start_url":"./","display":"fullscreen","background_color":"#0e1214","theme_color":"#0e1214","icons":[{"src":"icono.png","sizes":"512x512","type":"image/png"}],"orientation":"landscape"}

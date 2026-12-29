@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { frente, HUESOS } from './muneco.js';
-import { abierta, avanzar, BORDE, caer, COMBINACIONES, CARRILES, carrilX, choca, CONTRA, crearTrafico, FICHA, leerEstado, leerJugador, leerPiloto, META, MODELOS, MOTOS, nuevaPolicia, nuevoPiloto, pasarRadar, pasoCaida, pasoPolicia, V_TRAFICO } from './reglas.js';
+import { abierta, avanzar, BORDE, caer, COMBINACIONES, CARRILES, carrilX, choca, CONTRA, crearTrafico, FICHA, leerEstado, leerJugador, leerPiloto, mediaVuelta, META, MODELOS, MOTOS, nuevaPolicia, nuevoPiloto, pasarRadar, pasoCaida, pasoPolicia, V_TRAFICO } from './reglas.js';
 
 test('misma semilla, mismo tráfico, aunque los jugadores vayan a distinto ritmo', () => {
   const a = crearTrafico(7), b = crearTrafico(7), vistosA = new Map(), vistosB = new Map();
@@ -51,7 +51,7 @@ test('la moto no avanza sola, frena hasta parar y sin gas pierde velocidad', () 
   anda({}, 2); assert.ok(p.v < v && p.v > v - 10);
   while (p.v > 0) anda({ freno: true }, 1 / 60);
   assert.equal(p.v, 0);
-  anda({ freno: true }, 3); assert.ok(p.v < 0 && p.v >= -1.4, 'retrocede con los pies');
+  anda({ freno: true }, 3); assert.ok(p.v < 0 && p.v >= -3, 'retrocede');
 });
 
 test('a menos de 100 km/h casi no se acuesta y al soltar queda recta', () => {
@@ -86,11 +86,11 @@ test('si te detienes, los carros frenan o te rodean, pero no te chocan', () => {
 });
 
 function perseguir(moto, semilla, nivel, lento) {
-  const p = { ...nuevoPiloto(), v: 40, vs: 40 }, trafico = crearTrafico(semilla), pol = { ...nuevaPolicia(), nivel: nivel - 1 };
+  const p = { ...nuevoPiloto(), v: 40, vs: 40 }, trafico = crearTrafico(semilla), pol = { ...nuevaPolicia(), escapes: nivel - 1 };
   let t = 0, fin = null;
   pasarRadar(pol, { ...p, s: 2000 }, 1999);
   pol.unidades.forEach((u) => (u.s -= 2000));
-  assert.equal(pol.unidades.length, nivel);
+  assert.equal(pol.nivel, nivel);
   for (; !fin && t < 150; t += 1 / 60) {
     const carros = trafico.paso(p, t, 1 / 60);
     avanzar(p, moto, manejar(p, carros, lento), 1 / 60);
@@ -108,9 +108,9 @@ test('la policía atrapa a quien va lento y se puede escapar yendo rápido', () 
     let escapa = 0;
     for (let semilla = 1; semilla <= 12; semilla++) {
       assert.equal(perseguir(MOTOS[0], semilla, nivel, 27), 'atrapado');
-      if (perseguir(MOTOS[0], semilla, nivel, 70) === 'escapaste') escapa++;
+      if (perseguir(MOTOS[0], semilla, nivel, 90) === 'escapaste') escapa++;
     }
-    assert.ok(escapa >= 7, `nivel ${nivel}: solo escapa ${escapa} de 12`);
+    assert.ok(escapa >= [9, 6, 2][nivel - 1], `nivel ${nivel}: solo escapa ${escapa} de 12`);
   }
 });
 
@@ -180,4 +180,56 @@ test('al caer, los huesos no se estiran, nada se hunde en el piso y las rodillas
     for (const l of [7, 8]) assert.ok((q[l + 2].x - (q[l].x + q[l + 4].x) / 2) * f[0] + (q[l + 2].y - (q[l].y + q[l + 4].y) / 2) * f[1] + (q[l + 2].s - (q[l].s + q[l + 4].s) / 2) * f[2] > -0.08, `v=${v} rodilla`);
     assert.ok(c.piloto.y < 0.45 && Math.abs(c.piloto.v) < 0.01, `v=${v} y=${c.piloto.y} v=${c.piloto.v}`);
   }
+});
+
+test('sin girar va derecha y parada aunque la autopista tenga curvas', () => {
+  for (const moto of MOTOS) {
+    const p = nuevoPiloto();
+    for (let i = 0; i < 90 * 60; i++) { avanzar(p, moto, { gas: 1 }, 1 / 90); assert.ok(p.x === 0 && p.incl === 0); }
+    assert.ok(p.s > 2500);
+  }
+});
+
+test('la moto entra y sale de la curva de a poco, sin saltos ni oscilar', () => {
+  for (const moto of MOTOS) for (const v of [8, 20, 35, 60]) {
+    const p = { ...nuevoPiloto(), v }; let antes = 0, cruces = 0, signo = 1;
+    for (let i = 0; i < 90 * 4; i++) {
+      avanzar(p, moto, { dir: i < 60 ? 1 : 0, gas: 0.3 }, 1 / 90);
+      assert.ok(Math.abs(p.incl - antes) * 90 < 3, `v ${v}: se acuesta a ${(p.incl - antes) * 90} rad/s`); antes = p.incl;
+      if (Math.abs(p.incl) > 0.02 && Math.sign(p.incl) !== signo) { signo = -signo; cruces++; }
+    }
+    assert.ok(cruces <= 1 && Math.abs(p.incl) < 0.02 && Math.abs(p.rumbo) < 0.03, `v ${v}: cruces ${cruces}, incl ${p.incl}, rumbo ${p.rumbo}`);
+  }
+});
+
+test('contra la barrera: de refilón rebota y sigue, con fuerza bota, y nunca la atraviesa', () => {
+  const pega = (v, rumbo, x = BORDE - 0.5) => { const p = { ...nuevoPiloto(), s: 1330, x, v, rumbo }; let cae = false; for (let i = 0; i < 90 && !cae; i++) { avanzar(p, MOTOS[0], { dir: 0.0 }, 1 / 90); if (p.golpe) cae = choca(p, []); assert.ok(Math.abs(p.x) <= BORDE); } return { cae, p }; };
+  const suave = pega(30, 0.06); assert.ok(!suave.cae && suave.p.v > 22 && suave.p.v < 30 && suave.p.x < BORDE);
+  assert.ok(pega(40, 0.19, BORDE - 0.1).cae); assert.ok(pega(40, -0.19, -BORDE + 0.1).cae);
+  const lento = pega(4, 1.4); assert.ok(!lento.cae && lento.p.v < 1.5);
+});
+
+test('un toque corto casi no acuesta la moto; mantener el giro, sí, y nunca demasiado', () => {
+  for (const moto of MOTOS) for (const v of [15, 28, 45, 65]) {
+    const prueba = (n) => { const p = { ...nuevoPiloto(), v }; let max = 0; for (let i = 0; i < 90 * 3; i++) { avanzar(p, moto, { dir: i < n ? 1 : 0, gas: 0.3 }, 1 / 90); max = Math.max(max, Math.abs(p.incl)); } return [max, p.x]; };
+    const [toque, x] = prueba(27), [largo] = prueba(150);
+    assert.ok(toque < 0.24 && x > 0.15, `v ${v}: toque ${toque}, x ${x}`); assert.ok(largo < 0.62, `v ${v}: ${largo}`);
+  }
+});
+
+test('la media vuelta termina mirando al otro lado, desde cualquier carril y velocidad', () => {
+  for (const moto of MOTOS) for (const centro of [0, CONTRA]) for (let n = 0; n < CARRILES; n++) for (const v of [0, 20, 60]) {
+    const ida = centro ? Math.PI : 0, p = { ...nuevoPiloto(), s: 60, x: centro + carrilX(n), v, rumbo: ida }; let m, t = 0;
+    while ((m = mediaVuelta(p, ida + Math.PI)) && t < 15) { avanzar(p, moto, m, 1 / 90); assert.ok(!choca(p, []), 'se cae'); t += 1 / 90; }
+    assert.ok(t < 14, `${moto.nombre} carril ${n} v ${v}`); assert.ok(Math.abs(p.x - centro) <= BORDE + 1e-6);
+  }
+});
+
+test('mientras más tiempo te siguen, más nivel, más patrullas y más rápidas; si te pierden, termina', () => {
+  const p = { ...nuevoPiloto(), s: 2001, v: 50, vs: 50 }, pol = nuevaPolicia(), tope = [];
+  pasarRadar(pol, p, 1999); assert.equal(pol.nivel, 1);
+  for (let i = 0; i < 60 * 130; i++) { p.s = pol.unidades[0].s + 40; p.vs = p.v = 90; assert.equal(pasoPolicia(pol, p, [], 78, 1 / 60), null); tope[pol.nivel] = pol.unidades[0].v; }
+  assert.equal(pol.nivel, 5); assert.equal(pol.unidades.length, 3); assert.ok(tope[1] > 50 && tope[5] > tope[3] && tope[3] > tope[1] && tope[5] < 78 * 0.95);
+  let fin = null, t = 0; while (!fin && t < 30) { p.s = pol.unidades[0].s + 200; fin = pasoPolicia(pol, p, [], 78, 1 / 60); t += 1 / 60; }
+  assert.equal(fin, 'escapaste'); assert.ok(t > 8); assert.equal(pol.unidades.length, 0);
 });

@@ -2,16 +2,17 @@ import { centro, crearMuneco, pasoMuneco } from './muneco.js';
 // Reglas del juego sin gráficos. Metros, segundos y m/s; s = avance por la carretera, x = posición lateral.
 export const CARRIL = 3.5, CARRILES = 5; // por sentido
 export const carrilX = (n) => (n - (CARRILES - 1) / 2) * CARRIL;
-export const BORDE = 9.6;
+export const BORDE = 9.85; // hasta aquí llega el centro de la moto: el manubrio toca la barrera
 export const META = 6000;
 export const V_TRAFICO = 24;
 export const CONTRA = -21.4; // centro de la calzada de vuelta
 const limitar = (n, a, b) => Math.min(b, Math.max(a, n)), mod = (a, n) => ((a % n) + n) % n;
 
-// Orden del recorrido (casi 10 km antes de repetirse); cada número es una ficha de 240 m
-// 0 campo, 1 bosque, 2 ciudad, 3 páramo, 4 puente colgante, 5 túnel, 6 costa, 7 puerto
+// Orden del recorrido (más de 24 km antes de repetirse); cada número es una ficha de 240 m
+// 0 campo, 1 bosque, 2 ciudad, 3 páramo, 4 puente colgante, 5 túnel, 6 costa, 7 puerto (8 y 9 son barreras), 10 desierto, 11 nieve, 12 campos con molinos de viento
 export const FICHA = 240;
-const RUTA = [[2, 5], [4, 4], [1, 3], [5, 3], [2, 5], [6, 5], [7, 4], [4, 3], [5, 2], [0, 4], [3, 3]].flatMap(([z, n]) => Array(n).fill(z));
+const RUTA = [[2, 5], [4, 4], [1, 3], [5, 3], [2, 5], [6, 5], [7, 4], [4, 3], [5, 2], [0, 4], [3, 3],
+  [10, 8], [12, 7], [1, 4], [5, 2], [11, 9], [1, 3], [2, 5], [4, 4], [6, 6], [12, 5], [0, 4], [3, 4]].flatMap(([z, n]) => Array(n).fill(z));
 export const zonaDe = (n) => RUTA[mod(n, RUTA.length)];
 // Retornos: abertura en la barrera del medio para pasar a la otra calzada
 export const RETORNO = [102, 138];
@@ -26,14 +27,14 @@ export function enVia(b, margen = 0) {
 }
 
 export const MOTOS = [
-  { nombre: 'Yamaha MT-09', vmax: 78, acel: 9.6, manejo: 8.2, estilo: 'naked', pintura: '#5b6167', acento: '#12b5b8', aro: '#141618', linea: '#12c4c6', horquilla: '#d1931f', cilindros: 3, caballito: 0.2, cara: 'doble' },
-  { nombre: 'Yamaha R1', vmax: 92, acel: 10.4, manejo: 6.8, estilo: 'deportiva', pintura: '#0b3fbf', acento: '#0a0d14', aro: '#1450d8', horquilla: '#c79a45', cilindros: 4 },
-  { nombre: 'BMW S1000RR', vmax: 94, acel: 10.6, manejo: 7.0, estilo: 'deportiva', pintura: '#f1f3f5', acento: '#15171a', aro: '#1a1c1f', horquilla: '#c79a45', cilindros: 4, franjas: ['#6cb7e6', '#1f2f86', '#d3202a'], aletas: true },
-  { nombre: 'Kawasaki Z900', vmax: 80, acel: 9.4, manejo: 7.7, estilo: 'naked', pintura: '#3fae1d', acento: '#15181a', aro: '#1b1e20', horquilla: '#2a2d30', cilindros: 4 },
-  { nombre: 'Honda Africa Twin', vmax: 68, acel: 8.6, manejo: 9.2, estilo: 'aventura', pintura: '#c9181e', acento: '#f0f2f3', aro: '#c79a45', horquilla: '#c79a45', cilindros: 2 },
+  { nombre: 'Yamaha MT-09', voz: 'cp3', vmax: 78, acel: 9.6, manejo: 8.2, estilo: 'naked', pintura: '#5b6167', acento: '#12b5b8', aro: '#141618', linea: '#12c4c6', horquilla: '#d1931f', cilindros: 3, caballito: 0.2, cara: 'doble' },
+  { nombre: 'Yamaha R1', voz: 'cruzado', vmax: 92, acel: 10.4, manejo: 6.8, estilo: 'deportiva', pintura: '#0b3fbf', acento: '#0a0d14', aro: '#1450d8', horquilla: '#c79a45', cilindros: 4 },
+  { nombre: 'BMW S1000RR', voz: 'bmw', vmax: 94, acel: 10.6, manejo: 7.0, estilo: 'deportiva', pintura: '#f1f3f5', acento: '#15171a', aro: '#1a1c1f', horquilla: '#c79a45', cilindros: 4, franjas: ['#6cb7e6', '#1f2f86', '#d3202a'], aletas: true },
+  { nombre: 'Kawasaki Z900', voz: 'z900', vmax: 80, acel: 9.4, manejo: 7.7, estilo: 'naked', pintura: '#3fae1d', acento: '#15181a', aro: '#1b1e20', horquilla: '#2a2d30', cilindros: 4 },
+  { nombre: 'Honda Africa Twin', voz: 'bicilindrico', vmax: 68, acel: 8.6, manejo: 9.2, estilo: 'aventura', pintura: '#c9181e', acento: '#f0f2f3', aro: '#c79a45', horquilla: '#c79a45', cilindros: 2 },
   // Las nuevas van al final: el número de cada moto queda guardado en los celulares
-  { nombre: 'Yamaha MT-09 SP', vmax: 81, acel: 9.9, manejo: 8.3, estilo: 'naked', pintura: '#33373c', acento: '#d8352a', aro: '#1497d4', horquilla: '#17191b', cilindros: 3, caballito: 0.22, cara: 'ojo' },
-  { nombre: 'Kawasaki Ninja ZX-10R', vmax: 93, acel: 10.5, manejo: 6.9, estilo: 'deportiva', pintura: '#35c41a', acento: '#111315', aro: '#15171a', horquilla: '#1c1e20', cilindros: 4, franjas: ['#f2f4f5', '#111315', '#f2f4f5'], sinLetras: true, aletas: true },
+  { nombre: 'Yamaha MT-09 SP', voz: 'cp3', vmax: 81, acel: 9.9, manejo: 8.3, estilo: 'naked', pintura: '#33373c', acento: '#d8352a', aro: '#1497d4', horquilla: '#17191b', cilindros: 3, caballito: 0.22, cara: 'ojo' },
+  { nombre: 'Kawasaki Ninja ZX-10R', voz: 'zx10', vmax: 93, acel: 10.5, manejo: 6.9, estilo: 'deportiva', pintura: '#35c41a', acento: '#111315', aro: '#15171a', horquilla: '#1c1e20', cilindros: 4, franjas: ['#f2f4f5', '#111315', '#f2f4f5'], sinLetras: true, aletas: true },
 ];
 export const ESCAPES = ['De serie', 'Deportivo de carbono', 'Doble de titanio'];
 
@@ -157,14 +158,14 @@ export function curva(s) {
 }
 
 // rumbo: hacia dónde apunta la moto (0 adelante, positivo a la derecha, pi de regreso); incl: cuánto se acuesta
-export const nuevoPiloto = () => ({ s: 0, x: 0, v: 0, vx: 0, vs: 0, rumbo: 0, giro: 0, incl: 0, quieta: 0, recorrido: 0, inmune: 0 });
+export const nuevoPiloto = () => ({ s: 0, x: 0, v: 0, vx: 0, vs: 0, rumbo: 0, giro: 0, w: 0, firme: 0, incl: 0, golpe: 0, roza: 0, sacude: 0, quieta: 0, recorrido: 0, inmune: 0 });
 
 // dir de -1 (izquierda) a 1 (derecha), gas de 0 a 1
 export function avanzar(p, moto, { dir = 0, gas = 0, freno = false }, dt) {
   if (freno) {
-    p.quieta = Math.abs(p.v) < 0.05 ? p.quieta + dt : 0;
+    p.quieta = Math.abs(p.v) < 0.05 && !gas ? p.quieta + dt : 0; // con freno y gas a la vez se acelera en neutro
     if (p.v > 0) p.v = Math.max(0, p.v - 13 * dt);
-    else if (p.quieta > 0.35 || p.v < 0) p.v = Math.max(-1.4, p.v - 1.5 * dt); // ya detenida, retrocede con los pies
+    else if (p.quieta > 0.35 || p.v < 0) p.v = gas ? Math.min(0, p.v + 4 * dt) : Math.max(-3, p.v - 2 * dt); // ya detenida, retrocede
   } else {
     p.quieta = 0;
     if (gas) p.v += moto.acel * gas * (1 - (Math.max(0, p.v) / moto.vmax) ** 2) * dt;
@@ -173,29 +174,53 @@ export function avanzar(p, moto, { dir = 0, gas = 0, freno = false }, dt) {
   const v = Math.abs(p.v);
   // El giro sale de la fuerza que aguantan las llantas: despacio dobla cerrado, rápido apenas cambia de rumbo
   const lateral = (v < 8 ? 3.4 : 2.5 + limitar((v - 27) / 33, 0, 1) * 6.5) * (moto.manejo / 8), maximo = Math.min(v / 2.6, lateral / Math.max(1, v));
-  p.giro += (dir - p.giro) * Math.min(1, 6 * dt);
-  let w = p.giro * maximo;
+  p.giro += (dir - p.giro) * Math.min(1, 9 * dt);
+  let quiere = p.giro * maximo;
   const via = Math.cos(p.rumbo) >= 0 ? 0 : Math.PI, chueco = Math.atan2(Math.sin(p.rumbo - via), Math.cos(p.rumbo - via));
-  if (Math.abs(dir) < 0.05 && Math.abs(chueco) < 0.6) w += limitar(-chueco * 3.4, -maximo * 1.5, maximo * 1.5); // al soltar, la moto se endereza con la vía
-  const deLado = moto.manejo * (0.5 + limitar((v - 20) / 40, 0, 1) * 0.5), abre = v > moto.manejo ? Math.asin(deLado / v) : 9; // rápido no se puede atravesar
-  if (Math.abs(chueco) > abre) w = -Math.sign(chueco) * maximo; else if (Math.abs(chueco + w * dt) > abre) w = 0;
-  p.rumbo += w * Math.sign(p.v) * dt;
+  if (Math.abs(dir) < 0.05 && Math.abs(chueco) < 0.6) quiere += limitar(-chueco * 3, -maximo, maximo); // al soltar, la moto se endereza con la vía
+  const deLado = moto.manejo * (0.36 + limitar((v - 20) / 40, 0, 1) * 0.64), abre = v > moto.manejo ? Math.asin(deLado / v) : 9; // rápido no se puede atravesar
+  if (quiere * chueco < 0) quiere = limitar(quiere * 1.4, -maximo * 1.4, maximo * 1.4); // enderezarse cuesta menos que doblar
+  else if (quiere * chueco > 0) quiere = Math.sign(chueco) * Math.min(Math.abs(quiere), Math.max(-maximo, (abre - Math.abs(chueco)) * 5));
+  // Primero se acuesta y la curva sale de lo acostada que está: por eso el giro entra y sale de a poco. Recta, va siempre parada
+  const rapidez = (2.6 * 9.8 * (1 + ((p.w * v) / 9.8) ** 2)) / Math.max(4, v); // nadie acuesta una moto de golpe
+  p.w += limitar((quiere - p.w) * 9, -rapidez, rapidez) * dt;
+  // Un toque corto la mueve casi parada; se acuesta de verdad al mantener el giro
+  p.firme = limitar(p.firme + (Math.abs(dir) > 0.25 && dir * p.w > 0 ? Math.abs(dir) / 1.1 : -2.2) * dt, 0, 1);
+  p.incl = Math.atan((p.w * v) / 9.8) * (0.22 + 0.5 * p.firme);
+  p.rumbo += p.w * Math.sign(p.v) * dt;
   p.vx = p.v * Math.sin(p.rumbo); p.vs = p.v * Math.cos(p.rumbo);
-  const enCurva = curva(p.s) * p.vs * p.vs;
-  p.x += (p.vx - Math.sign(enCurva) * Math.max(0, Math.abs(enCurva) - 2.5) * 0.12) * dt; // la curva te saca hacia afuera solo si vas rápido
-  p.s += p.vs * dt; p.recorrido += v * dt;
+  p.x += p.vx * dt; p.s += p.vs * dt; p.recorrido += v * dt;
+  p.golpe = 0; p.roza = Math.max(0, p.roza - dt); p.sacude *= Math.exp(-2.6 * dt);
   if (enVia(p)) {
-    p.v -= p.v * 0.6 * dt;
-    p.rumbo -= limitar(chueco, -1, 1) * Math.min(1, 3 * dt); // la barrera endereza la moto
+    const lado = Math.abs(p.vx), nuevo = !p.roza;
+    p.roza = 0.15;
+    if (nuevo && lado > 0.5) { // pega de costado: pierde lo que iba contra la barrera, rebota y se sacude
+      p.golpe = lado;
+      if (!duro(p)) {
+        p.v *= Math.max(0.1, Math.abs(Math.cos(chueco)) - 0.03 * lado); p.sacude = Math.min(1, p.sacude + lado / 3);
+        if (Math.abs(chueco) < 0.6) { p.rumbo = via - chueco * 0.35; p.w = 0; }
+      }
+    } else { // va raspando
+      p.v -= Math.sign(p.v) * Math.min(v, 5 * dt); p.sacude = Math.max(p.sacude, Math.min(0.25, v / 80));
+      p.rumbo -= limitar(chueco, -1, 1) * Math.min(1, 5 * dt); p.w *= Math.exp(-8 * dt);
+    }
   }
-  const incl = Math.atan((w * v + enCurva * Math.cos(p.rumbo)) / 9.8);
-  p.incl += (incl - p.incl) * Math.min(1, 7 * dt);
   p.inmune = Math.max(0, p.inmune - dt);
 }
 
+// Contra la barrera: de refilón se aguanta; con fuerza te bota
+const duro = (p) => p.golpe > 6 || (p.golpe > 3.2 && Math.abs(p.v) > 12);
+// Media vuelta sola: frena, dobla hacia donde hay más espacio y termina mirando al otro lado. Devuelve null al completarla
+export function mediaVuelta(p, meta) {
+  if (Math.cos(p.rumbo - meta) > 0.985) return null;
+  const centro = p.x < CONTRA / 2 ? CONTRA : 0;
+  p.ladoVuelta ??= -(Math.sign(p.x - centro) || 1) * (Math.cos(meta) < 0 ? 1 : -1);
+  return { dir: p.v > 4.5 ? 0 : p.ladoVuelta, gas: p.v < 2.8 ? 0.5 : 0, freno: p.v > 3.8 };
+}
 // Devuelve true si es un golpe para caerse; a paso de persona solo empuja
 export function choca(p, carros) {
   if (p.inmune > 0) return false;
+  if (duro(p)) return true;
   const C = Math.abs(Math.cos(p.rumbo)), S = Math.abs(Math.sin(p.rumbo));
   for (const c of carros) {
     const m = MODELOS[c.modelo], ds = c.s - p.s, dx = c.x - p.x, ps = m.largo / 2 + 0.9 * C + 0.28 * S - Math.abs(ds), px = m.ancho / 2 + 0.28 * C + 0.9 * S - Math.abs(dx);
@@ -216,7 +241,7 @@ export function motorDe(v, moto) {
 export const caer = (p, lado) => ({
   edad: 0, lado, muneco: crearMuneco(p, lado), antes: new Map(),
   rumbo: p.rumbo,
-  moto: { s: p.s, x: p.x, y: 0, v: p.vs * 0.8, vx: p.vx * 0.5, vy: 1.2, giro: -p.rumbo, w: lado * 4, acostada: 0 },
+  moto: { s: p.s, x: p.x, y: 0, v: p.vs * 0.8, vx: p.golpe ? p.vx * -0.35 : p.vx * 0.5, vy: 1.2, giro: -p.rumbo, w: lado * 4, acostada: 0 },
   piloto: { s: p.s, x: p.x, y: 1.3, v: p.vs * 0.8 },
 });
 export function pasoCaida(c, carros, dt) {
@@ -272,7 +297,12 @@ export function leerJugador(d) {
 // ---------- Radares y policía (solo jugando solo) ----------
 export const LIMITE_KMH = 120, CADA_RADAR = 2000;
 const PATRULLAS = [['moto'], ['moto', 'carro'], ['moto', 'carro', 'moto']];
-export const nuevaPolicia = () => ({ nivel: 0, unidades: [], resta: 0, atrapado: 0, escapes: 0 });
+export const nuevaPolicia = () => ({ nivel: 0, unidades: [], resta: 0, atrapado: 0, escapes: 0, tiempo: 0 });
+export const NIVELES = 5, SUBE_CADA = 25, LEJOS_POLI = 60; // sube un nivel por cada 25 s que te sigan; a más de 60 m te empiezan a perder
+const buscan = (nivel) => 5 + nivel * 1.5; // segundos lejos de ellos para que te pierdan
+const refuerzos = (pol, s, x, v, hacia) => PATRULLAS[Math.min(3, pol.nivel) - 1].forEach((tipo, i) => {
+  pol.unidades[i] ??= { tipo, s: s - hacia * (45 + i * 16), x: (x < CONTRA / 2 ? CONTRA : 0) + (i - 1) * CARRIL, v, vx: 0, lado: i % 2 ? 1 : -1 };
+});
 
 // Al cruzar un radar devuelve la velocidad medida; si vas rápido empieza (o empeora) la persecución
 export function pasarRadar(pol, p, sAntes) {
@@ -280,11 +310,10 @@ export function pasarRadar(pol, p, sAntes) {
   if (n === a || Math.max(n, a) < 1) return null;
   const kmh = Math.round(p.v * 3.6), rapido = kmh > LIMITE_KMH;
   if (rapido) {
-    pol.nivel = Math.min(3, pol.nivel + 1);
-    pol.resta = 20 + pol.nivel * 5;
-    PATRULLAS[pol.nivel - 1].forEach((tipo, i) => {
-      pol.unidades[i] ??= { tipo, s: p.s - hacia * (65 + i * 16), x: (p.x < CONTRA / 2 ? CONTRA : 0) + (i - 1) * CARRIL, v: p.vs ?? p.v, vx: 0, lado: i % 2 ? 1 : -1 };
-    });
+    if (!pol.unidades.length) pol.tiempo = 0;
+    pol.nivel = pol.unidades.length ? Math.min(NIVELES, pol.nivel + 1) : Math.min(3, pol.escapes + 1); // cada vez que te escapas, la próxima empieza más fuerte
+    pol.resta = buscan(pol.nivel);
+    refuerzos(pol, p.s, p.x, p.vs ?? p.v, hacia);
   }
   return { kmh, rapido };
 }
@@ -293,7 +322,7 @@ export function pasarRadar(pol, p, sAntes) {
 export function pasoPolicia(pol, p, carros, vmax, dt) {
   if (!pol.unidades.length) return null;
   let cerca = false, menor = Infinity;
-  const tope = vmax * (0.75 + pol.nivel * 0.005), vs = p.vs ?? p.v, hacia = Math.cos(p.rumbo ?? 0) < 0 ? -1 : 1; // a fondo te alejas de a poco; si frenas, te alcanzan
+  const tope = Math.min(vmax, 80) * (0.69 + pol.nivel * 0.04), vs = p.vs ?? p.v, hacia = Math.cos(p.rumbo ?? 0) < 0 ? -1 : 1; // de 210 a 256 km/h (menos con motos más lentas): a fondo se los puede dejar, pero cada nivel cuesta más
   pol.unidades.forEach((u, i) => {
     const moto = u.tipo === 'moto', ancho = moto ? 0.45 : 0.95, medio = moto ? 1.1 : 2.3;
     const dif = p.s - hacia * (1.5 + i * 4) - u.s;
@@ -320,8 +349,13 @@ export function pasoPolicia(pol, p, carros, vmax, dt) {
     if (atras < 7 && Math.abs(p.x - u.x) < 3) cerca = true;
   });
   pol.distancia = menor;
-  pol.atrapado = Math.max(0, Math.min(1, pol.atrapado + (cerca ? dt / 2.4 : -dt / 2)));
-  if (menor > 25) pol.resta -= dt;
+  pol.atrapado = Math.max(0, Math.min(1, pol.atrapado + (cerca ? dt / (2.8 - pol.nivel * 0.25) : -dt / 2)));
+  if (menor > LEJOS_POLI) pol.resta -= dt; else pol.resta = Math.min(buscan(pol.nivel), pol.resta + dt * 2);
+  if (menor < 150) pol.tiempo += dt;
+  if (pol.tiempo >= SUBE_CADA && pol.nivel < NIVELES) { // llegan refuerzos detrás de los que ya te siguen
+    pol.tiempo = 0; pol.nivel++;
+    const u = pol.unidades[0]; refuerzos(pol, u.s, u.x, u.v, hacia);
+  }
   if (pol.atrapado >= 1) return 'atrapado';
   if (pol.resta <= 0) { pol.unidades = []; pol.atrapado = 0; pol.escapes++; return 'escapaste'; }
   return null;

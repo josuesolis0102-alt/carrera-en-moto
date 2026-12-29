@@ -1,7 +1,7 @@
 // Yamaha MT-09 pieza por pieza. m.cara: 'doble' (2018, dos faros) u 'ojo' (2021 en adelante, un proyector).
 import * as THREE from 'three';
 import { malla, parejas } from './modelos.js';
-import { bola, caja, cilindro, cuerpo, lienzo, luz, mat, palo, tubo } from './formas.js';
+import { bola, caja, cilindro, cuerpo, lienzo, luz, mat, palo, toro, tubo } from './formas.js';
 
 const goma = mat('#0f1011', 0.9), negro = mat('#1f2124', 0.4, 0.45), mate = mat('#1d1e20', 0.82), motor = mat('#4a4e53', 0.42, 0.75);
 const aluminio = mat('#8d9398', 0.34, 0.9), acero = mat('#d0d3d6', 0.16, 1), bronce = mat('#6d5f4e', 0.36, 0.85), colector = mat('#8a6a4c', 0.26, 0.95), carbono = mat('#121316', 0.26, 0.3), titanio = mat('#9a9188', 0.28, 0.95);
@@ -69,7 +69,7 @@ export function chasisMT(a, m, col, det, tipo) {
   }
   a.poner(marco, caja(0.2, 0.09, 0.09), [0, 0.45, 0.22]);
   a.poner(negro, palo([0, 0.47, 0.3], [0.01, 0.69, 0.13], 0.026)); // amortiguador con resorte
-  for (let i = 0; i < 7; i++) a.poner(det, new THREE.TorusGeometry(0.038, 0.0065, 8, 20), [0.001 * i, 0.5 + i * 0.026, 0.278 - i * 0.0205], [Math.PI / 2 - 0.66, 0, 0]);
+  for (let i = 0; i < 7; i++) a.poner(det, toro(0.038, 0.0065, 8, 20), [0.001 * i, 0.5 + i * 0.026, 0.278 - i * 0.0205], [Math.PI / 2 - 0.66, 0, 0]);
   // Cadena, corona a la izquierda y guardacadena
   for (const y of [0.425, 0.232]) a.poner(motor, caja(0.014, 0.017, 0.57), [-0.085, y + (y > 0.4 ? 0.02 : 0.04), 0.42], [y > 0.4 ? 0.06 : -0.2, 0, 0]);
   a.poner(mate, lamina(-1, 0.077, 0.02, [[0.2, 0.52], [0.5, 0.475], [0.64, 0.44], [0.64, 0.42], [0.48, 0.45], [0.2, 0.5]]));
@@ -85,7 +85,7 @@ export function chasisMT(a, m, col, det, tipo) {
   for (const x of [-1, 1]) for (const [d, dz] of [[0.14, -0.07], [0.14, 0.07], [0.19, -0.06], [0.19, 0.06]]) { const [, y, z] = sube(d, dz); a.poner(aluminio, cilindro(0.008, 0.008, 6), [x * 0.177, y, z], giraX); }
   const tapa = (lado, z, y, r, mt, saca) => { // tapa redonda con aro, pernos y botón
     const x = lado * (0.163 + saca / 2);
-    a.poner(mt, cilindro(r, saca, 36, r), [x, y, z], giraX); a.poner(mt, new THREE.TorusGeometry(r - 0.006, 0.0085, 10, 40), [x + (lado * saca) / 2, y, z], [0, Math.PI / 2, 0]);
+    a.poner(mt, cilindro(r, saca, 36, r), [x, y, z], giraX); a.poner(mt, toro(r - 0.006, 0.0085, 10, 40), [x + (lado * saca) / 2, y, z], [0, Math.PI / 2, 0]);
     a.poner(motor, cilindro(r * 0.62, saca + 0.012, 32), [x, y, z], giraX); a.poner(mt, cilindro(r * 0.3, saca + 0.02, 24), [x, y, z], giraX);
     const n = Math.round(r * 80); for (let i = 0; i < n; i++) { const g = (i / n) * Math.PI * 2; a.poner(aluminio, cilindro(0.0062, 0.012, 6), [x + lado * (saca / 2), y + Math.sin(g) * (r + 0.006), z + Math.cos(g) * (r + 0.006)], giraX); }
   };
@@ -101,7 +101,7 @@ export function chasisMT(a, m, col, det, tipo) {
   for (const y of [0.525, 0.785]) a.poner(negro, caja(0.3, 0.022, 0.042), [0, y, -0.405 - (y - 0.655) * 0.2], [-0.2, 0, 0]);
 
   // ---------- Escape: tres colectores que se juntan debajo ----------
-  for (const [x, f] of [[-0.1, -0.035], [0, 0], [0.1, 0.035]]) { a.poner(colector, tubo([[x, 0.6, -0.285], [x * 1.05, 0.565, -0.345], [x * 1.05, 0.44, -0.372], [x * 0.95, 0.31, -0.33], [x * 0.7 + 0.01, 0.235, -0.22], [f + 0.02, 0.215, -0.08]], 0.0195, 14)); a.poner(aluminio, new THREE.TorusGeometry(0.024, 0.006, 8, 20), [x, 0.6, -0.285], [0.2, 0, 0]); }
+  for (const [x, f] of [[-0.1, -0.035], [0, 0], [0.1, 0.035]]) { a.poner(colector, tubo([[x, 0.6, -0.285], [x * 1.05, 0.565, -0.345], [x * 1.05, 0.44, -0.372], [x * 0.95, 0.31, -0.33], [x * 0.7 + 0.01, 0.235, -0.22], [f + 0.02, 0.215, -0.08]], 0.0195, 14)); a.poner(aluminio, toro(0.024, 0.006, 8, 20), [x, 0.6, -0.285], [0.2, 0, 0]); }
   a.poner(titanio, cuerpo([{ z: -0.12, b: 0.185, t: 0.245, w: 0.07, e: 3 }, { z: 0.02, b: 0.175, t: 0.25, w: 0.06, e: 3 }, { z: 0.1, b: 0.18, t: 0.245, w: 0.045 }]).translate(0.02, 0, 0));
   if (tipo === 0) {
     a.poner(mate, cuerpo([{ z: 0.05, b: 0.17, t: 0.27, w: 0.08, e: 4 }, { z: 0.14, b: 0.165, t: 0.31, w: 0.105, e: 4 }, { z: 0.36, b: 0.21, t: 0.35, w: 0.095, e: 4 }, { z: 0.42, b: 0.25, t: 0.35, w: 0.07, e: 4 }]).translate(0.075, 0, 0));
@@ -131,7 +131,7 @@ export function chasisMT(a, m, col, det, tipo) {
   // ---------- Cara ----------
   if (m.cara === 'ojo') {
     a.poner(negro, cuerpo([{ z: -0.71, b: 0.84, t: 0.93, w: 0.052, e: 4 }, { z: -0.66, b: 0.81, t: 0.98, w: 0.082, e: 4, k: 0.1 }, { z: -0.56, b: 0.83, t: 1.03, w: 0.098, e: 4, k: 0.15 }, { z: -0.5, b: 0.87, t: 1.03, w: 0.085, e: 4 }]));
-    a.poner(acero, new THREE.TorusGeometry(0.035, 0.005, 10, 32), [0, 0.88, -0.712]); a.poner(cristal, cilindro(0.034, 0.03, 32), [0, 0.88, -0.702], [Math.PI / 2, 0, 0]); a.poner(blanca, bola(0.024, 20).scale(1, 1, 0.5), [0, 0.88, -0.716]);
+    a.poner(acero, toro(0.035, 0.005, 10, 32), [0, 0.88, -0.712]); a.poner(cristal, cilindro(0.034, 0.03, 32), [0, 0.88, -0.702], [Math.PI / 2, 0, 0]); a.poner(blanca, bola(0.024, 20).scale(1, 1, 0.5), [0, 0.88, -0.716]);
     for (const x of [-1, 1]) { a.poner(blanca, palo([x * 0.05, 0.955, -0.687], [x * 0.07, 0.885, -0.688], 0.006)); a.poner(blanca, palo([x * 0.07, 0.885, -0.688], [x * 0.05, 0.835, -0.69], 0.006)); }
   } else {
     a.poner(negro, cuerpo([{ z: -0.72, b: 0.85, t: 0.885, w: 0.045, e: 4 }, { z: -0.66, b: 0.81, t: 0.95, w: 0.1, e: 4, k: 0.12 }, { z: -0.57, b: 0.82, t: 1.01, w: 0.122, e: 4, k: 0.2 }, { z: -0.5, b: 0.87, t: 1.02, w: 0.1, e: 4 }]));

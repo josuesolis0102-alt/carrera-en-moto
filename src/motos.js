@@ -1,7 +1,8 @@
 // Motos y piloto. La moto mira hacia -z; el eje delantero queda en z = -0.72 y el trasero en 0.71.
 import * as THREE from 'three';
-import { Armador, bola, caja, cilindro, cuerpo, lienzo, luz, mat, palo, pintura, sombraPiso, tubo } from './formas.js';
+import { Armador, bola, caja, cilindro, cuerpo, lienzo, luz, mat, palo, toro, pintura, sombraPiso, tubo, rapido } from './formas.js';
 import { chasisMT } from './mt09.js';
+import { compactar } from './ligero.js';
 import { CADERA, crearPiloto, DE_PIE } from './piloto.js';
 
 const goma = mat('#0c0c0d', 0.88), negro = mat('#141517', 0.55, 0.3), mate = mat('#1b1c1e', 0.8);
@@ -46,9 +47,9 @@ export function ponerTablero(kmh, marcha, rpm) {
 function ruedaRadios(aro, trasera) {
   const aventura = true;
   const a = new Armador(), ancho = trasera ? 0.076 : 0.054, r = aventura && !trasera ? 0.34 : R;
-  const llanta = new THREE.TorusGeometry(r - ancho * 0.85, ancho * 0.85, 18, 56).scale(1, 1, 1.12);
+  const llanta = toro(r - ancho * 0.85, ancho * 0.85, 18, 56).scale(1, 1, 1.12);
   a.poner(goma, llanta, [0, 0, 0], [0, Math.PI / 2, 0]);
-  for (const x of [-1, 1]) a.poner(aro, new THREE.TorusGeometry(r - ancho * 1.75, 0.011, 8, 48), [x * ancho * 0.62, 0, 0], [0, Math.PI / 2, 0]);
+  for (const x of [-1, 1]) a.poner(aro, toro(r - ancho * 1.75, 0.011, 8, 48), [x * ancho * 0.62, 0, 0], [0, Math.PI / 2, 0]);
   a.poner(aro, new THREE.CylinderGeometry(r - ancho * 1.7, r - ancho * 1.7, ancho * 1.3, 40, 1, true), [0, 0, 0], [0, 0, Math.PI / 2]);
   const radios = aventura ? 18 : 10, largo = r - ancho * 1.7;
   for (let i = 0; i < radios; i++) {
@@ -60,7 +61,7 @@ function ruedaRadios(aro, trasera) {
     a.poner(disco, new THREE.RingGeometry(trasera ? 0.07 : 0.1, trasera ? 0.12 : 0.152, 40), [x * 0.075, 0, 0], [0, (x * Math.PI) / 2, 0]);
     a.poner(disco, new THREE.RingGeometry(trasera ? 0.07 : 0.1, trasera ? 0.12 : 0.152, 40), [x * 0.073, 0, 0], [0, (-x * Math.PI) / 2, 0]);
   }
-  if (trasera) a.poner(aluminio, new THREE.TorusGeometry(0.1, 0.008, 6, 36), [-0.08, 0, 0], [0, Math.PI / 2, 0]);
+  if (trasera) a.poner(aluminio, toro(0.1, 0.008, 6, 36), [-0.08, 0, 0], [0, Math.PI / 2, 0]);
   return a.armar();
 }
 
@@ -80,7 +81,7 @@ function rueda(aro, trasera, aventura, linea) {
   a.poner(gomaPista(), torno(espejado([[0.219, 0.043 * k], [0.232, 0.056 * k], [0.255, 0.061 * k], [0.28, 0.057 * k], [0.3, 0.042 * k], [0.313, 0.022 * k], [R, 0]].map(([r, x]) => [r, -x]))));
   a.poner(aro, torno(espejado([[0.226, 0.045 * k], [0.222, 0.051 * k], [0.214, 0.05 * k], [0.206, 0.042 * k], [0.2, 0.024 * k], [0.198, 0]].map(([r, x]) => [r, -x])).reverse()));
   a.poner(aro, torno(espejado([[0.226, 0.045 * k], [0.222, 0.051 * k], [0.214, 0.05 * k], [0.206, 0.042 * k], [0.2, 0.024 * k], [0.198, 0]].map(([r, x]) => [r, -x]))));
-  if (linea) for (const x of [-1, 1]) a.poner(linea, new THREE.TorusGeometry(0.2225, 0.0036, 8, 72), [x * 0.0515 * k, 0, 0], [0, Math.PI / 2, 0]);
+  if (linea) for (const x of [-1, 1]) a.poner(linea, toro(0.2225, 0.0036, 8, 72), [x * 0.0515 * k, 0, 0], [0, Math.PI / 2, 0]);
   for (let i = 0; i < 5; i++) for (const l of [-1, 1]) { // rayo doble en Y
     const g = (i / 5) * Math.PI * 2, f = new THREE.Shape([[-0.013, 0.034], [0.013, 0.034], [0.0085, 0.12], [0.0115, 0.204], [-0.0115, 0.204], [-0.0085, 0.12]].map(([x, y]) => new THREE.Vector2(x, y)));
     const y = new THREE.ExtrudeGeometry(f, { depth: 0.02, bevelThickness: 0.005, bevelSize: 0.003, bevelSegments: 2 }).translate(0, 0, -0.01).rotateZ(l * 0.2).rotateY(Math.PI / 2).rotateX(g);
@@ -184,7 +185,7 @@ function chasis(m, col, det, tipo) {
   for (const x of [-0.09, 0, 0.09]) a.poner(aluminio, tubo([[x, 0.62, -0.29], [x, 0.48, -0.37], [x * 0.8, 0.3, -0.27], [x * 0.35, 0.235, -0.04]], 0.019));
   escape(a, m, tipo);
   a.poner(negro, palo([0, 0.45, 0.32], [0, 0.72, 0.18], 0.035));
-  a.poner(det, new THREE.TorusGeometry(0.045, 0.009, 8, 24).scale(1, 1, 12), [0, 0.58, 0.25], [Math.PI / 2 - 0.5, 0, 0]);
+  a.poner(det, toro(0.045, 0.009, 8, 24).scale(1, 1, 12), [0, 0.58, 0.25], [Math.PI / 2 - 0.5, 0, 0]);
   a.poner(mate, caja(0.02, 0.035, 0.62), [-0.095, 0.44, 0.4], [0.18, 0, 0]); // cadena
 
   // Tanque esculpido con hombros anchos y cintura angosta para las rodillas
@@ -267,6 +268,7 @@ export function crearMoto(m, tipo, ropa) {
   todo.add(chasis(m, col, det, tipo), grupo, adelante, atras);
   cabeceo.add(todo); inclina.add(cabeceo);
   raiz.add(inclina, sombraPiso(0.95, 2.5));
+  if (rapido) { compactar(todo, [grupo, adelante, atras]); compactar(adelante); compactar(atras); }
   let vAntes = 0, acel = 0, vxAntes = 0, lateral = 0;
   return {
     raiz, inclina, piloto,

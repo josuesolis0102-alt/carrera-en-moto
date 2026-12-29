@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { caja, cilindro, lienzo, mat } from './formas.js';
+import { cielo as luzCielo, simplificar } from './ligero.js';
 import { crearNubes, crearSonda } from './efectos.js';
 import { azar, CADA_RADAR, CONTRA, curva, FICHA as P, hayRetorno, LIMITE_KMH, META, RETORNO, zonaDe } from './reglas.js';
 
@@ -74,6 +75,13 @@ const alto = (x, z) => {
   const a = (z / P) * Math.PI * 2, d = Math.max(0, Math.abs(x) - (x < 0 ? 36 : 15.5)), l = Math.sign(x);
   return Math.min(1, d / 45) * (7 + 4 * Math.sin(a * 2 + l) + 3 * Math.sin(a * 5 + x * 0.05) + d * 0.13 + 2.2 * Math.sin(x * 0.13 + a * 3)) - 0.12;
 };
+
+// Caja con las cuatro paredes juntas y luego techo y piso: dos órdenes de dibujo en vez de seis
+function edificio() {
+  const g = caja(1, 1, 1).translate(0, 0.5, 0), i = [...g.index.array];
+  g.setIndex([...i.slice(0, 12), ...i.slice(24), ...i.slice(12, 24)]); g.clearGroups(); g.addGroup(0, 24, 0); g.addGroup(24, 12, 1);
+  return g;
+}
 
 function terreno(l) {
   const nx = 24, nz = 38, largo = P, g = new THREE.PlaneGeometry(1, largo, nx, nz).rotateX(-Math.PI / 2);
@@ -203,7 +211,7 @@ const palmera = () => planta(7.5, 10, 3, (c) => {
 
 export function crearMundo(renderer, celular, rapido) {
   const escena = new THREE.Scene();
-  escena.fog = new THREE.Fog('#a58d90', 110, 640);
+  escena.fog = new THREE.Fog('#a58d90', 110, rapido ? 480 : 640);
   const dirSol = new THREE.Vector3(-0.62, 0.62, 0.6).normalize(), ocaso = new THREE.Vector3(0.3, 0.045, -1).normalize(); // la luz llega de atrás; el sol se pone al frente
   const cielo = new Sky();
   cielo.scale.setScalar(6000);
@@ -219,7 +227,7 @@ export function crearMundo(renderer, celular, rapido) {
   const sol = new THREE.DirectionalLight('#ffd9c0', 2.6);
   sol.position.copy(dirSol).multiplyScalar(130).add(new THREE.Vector3(0, 0, FOCO));
   sol.target.position.set(0, 0, FOCO);
-  sol.castShadow = true; sol.shadow.mapSize.setScalar(rapido ? 1024 : 2048);
+  sol.castShadow = !rapido; sol.shadow.mapSize.setScalar(2048);
   Object.assign(sol.shadow.camera, celular ? { left: -34, right: 34, top: 30, bottom: -30, near: 40, far: 230 } : { left: -54, right: 54, top: 48, bottom: -48, near: 30, far: 250 });
   sol.shadow.bias = -0.0004; sol.shadow.normalBias = 0.03;
   escena.add(sol, sol.target);
@@ -288,7 +296,7 @@ export function crearMundo(renderer, celular, rapido) {
       }
     }), 1, 1), liso = textura(lienzo(256, 512, (c) => { c.fillStyle = '#00d900'; c.fillRect(0, 0, 256, 512); c.fillStyle = '#0018d0'; for (const v of vidrios) c.fillRect(...v); }), 1, 1, false),
     lado = mat('#ffffff', 1, 1, { map: fachada, roughnessMap: liso, metalnessMap: liso, emissive: '#ffb765', emissiveIntensity: 0.9, emissiveMap: textura(lienzo(256, 512, (c) => { c.fillRect(0, 0, 256, 512); luces.forEach((v, i) => { c.fillStyle = i % 3 ? '#ffffff' : '#8a8a8a'; c.fillRect(...v); }); }), 1, 1) }), techo = mat('#77716a', 0.95);
-    plantar(caja(1, 1, 1).translate(0, 0.5, 0), [lado, lado, techo, techo, lado, lado], Array.from({ length: n }, () => {
+    plantar(edificio(), [lado, techo], Array.from({ length: n }, () => {
       const d = 22 + r() ** 1.5 * 70, x = r() < 0.5 ? -d - 20 : d, z = -r() * P;
       return { x, z, y: alto(x, z) - 4, a: 0, t: [9 + r() * 7, filas * (3.2 + r() * 1.6) + 4, 11 + r() * 10] };
     }), false, 2);
@@ -467,7 +475,7 @@ export function crearMundo(renderer, celular, rapido) {
 
   // Lo que queda a espaldas de la cámara no se dibuja, salvo que alguien lo mire (espejo o sonda)
   let miraZ = -1;
-  const trasera = (si) => { for (const { g } of fichas) g.visible = si || (miraZ < -0.85 ? g.position.z < P + 45 : miraZ > 0.85 ? g.position.z > -45 : true); };
+  const trasera = (si) => { for (const { g } of fichas) g.visible = si || (!rapido || Math.abs(g.position.z - P / 2) < 480 + P / 2) && (miraZ < -0.85 ? g.position.z < P + 45 : miraZ > 0.85 ? g.position.z > -45 : true); };
   const guardada = new THREE.Vector2();
   const preparar = (esconder) => (si) => { trasera(si); u.showSunDisc.value = si ? 0 : 1; // el disco es tan brillante que quemaría toda la luz
     if (si) { guardada.copy(dobla.value); dobla.value.set(0, 0); } else dobla.value.copy(guardada); esconder?.(si); };
@@ -493,7 +501,7 @@ export function crearMundo(renderer, celular, rapido) {
       fichas.forEach((f, i) => {
         f.g.position.z = modulo(s, P) + (extra - i) * P;
         const cerca = f.g.position.z > (atras ? -45 : -110) && f.g.position.z < P + (atras ? 110 : 45); // lo lejano no gasta en sombras
-        for (const m of f.sombras) m.castShadow = cerca;
+        for (const m of f.sombras) m.castShadow = cerca && !rapido;
         const n = base + i - extra, z = zonaDe(n), mar = conMar(z), barrera = hayRetorno(n) ? 9 : 8;
         f.zonas.forEach((q, k) => { q.visible = k === z || k === barrera; });
         f.tierra[0].visible = !mar; f.tierra[1].visible = z !== 4;
@@ -505,7 +513,7 @@ export function crearMundo(renderer, celular, rapido) {
       // Dentro del túnel no entra el sol
       const dentro = zonaDe(base) === 5 ? 1 : 0;
       sombra += (dentro - sombra) * Math.min(1, Math.abs(avance) / 25);
-      sol.intensity = 2.6 * (1 - sombra * 0.95); escena.environmentIntensity = 1.15 * (rapido ? 1 - sombra * 0.5 : 1); // con la sonda, el túnel ya se oscurece solo
+      sol.intensity = 2.6 * (1 - sombra * 0.95); escena.environmentIntensity = 1.15 * (rapido ? 1 - sombra * 0.5 : 1); luzCielo.fuerza.value = 1 + sombra * 0.7; // las lámparas del túnel // con la sonda, el túnel ya se oscurece solo
       const radar = Math.max(1, atras ? Math.floor((s + 30) / CADA_RADAR) : Math.ceil((s - 30) / CADA_RADAR)) * CADA_RADAR;
       portico.position.z = s - radar; avisoRadar.position.z = s - radar + 300;
       portico.visible = !conMeta && Math.abs(radar - s) < 620; avisoRadar.visible = !conMeta && Math.abs(radar - s - 300) < 620;
@@ -514,7 +522,15 @@ export function crearMundo(renderer, celular, rapido) {
       trasera(false);
     },
   };
+  if (rapido) simplificar(escena);
   mundo.actualizar(36 * P, 0, false); // en campo abierto: es la luz que se queda fija en el modo rápido
+  if (rapido) { // la luz sale solo del cielo y de un piso liso: mirar el paisaje entero obligaría a preparar cada material dos veces
+    const piso = new THREE.Mesh(new THREE.CircleGeometry(4000, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#7d7266' })), otros = escena.children.filter((o) => o.visible && o !== cielo && o !== nubes.domo && !o.isLight);
+    for (const o of otros) o.visible = false;
+    escena.add(piso); sonda.completa(preparar()); piso.removeFromParent(); piso.geometry.dispose(); piso.material.dispose();
+    for (const o of otros) o.visible = true;
+    return mundo;
+  }
   renderer.render(escena, new THREE.PerspectiveCamera()); // sombras listas antes de mirar alrededor
   for (let i = 0; i < 2; i++) sonda.completa(preparar()); // la segunda vuelta ya lleva la luz que rebota
   return mundo;

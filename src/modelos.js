@@ -1,19 +1,30 @@
 // Piezas hechas en Blender (carpeta blender/). Cada una trae forma, luz de contacto y, si se dobla, a qué hueso sigue.
 import * as THREE from 'three';
-import brazos from '../blender/partes/piloto-brazos.bin';
-import moto from '../blender/partes/moto.bin';
-import calle from '../blender/partes/piloto-calle.bin';
-import casco from '../blender/partes/piloto-casco.bin';
-import duras from '../blender/partes/piloto-duras.bin';
-import piernas from '../blender/partes/piloto-piernas.bin';
-import ropa from '../blender/partes/piloto-ropa.bin';
-import torso from '../blender/partes/piloto-torso.bin';
+import { rapido } from './formas.js';
+import brazos from '../blender/partes/piloto-brazos-ligera.bin';
+import moto from '../blender/partes/moto-ligera.bin';
+import calle from '../blender/partes/piloto-calle-ligera.bin';
+import casco from '../blender/partes/piloto-casco-ligera.bin';
+import duras from '../blender/partes/piloto-duras-ligera.bin';
+import piernas from '../blender/partes/piloto-piernas-ligera.bin';
+import ropa from '../blender/partes/piloto-ropa-ligera.bin';
+import torso from '../blender/partes/piloto-torso-ligera.bin';
 
+// Las piezas ligeras vienen dentro de la página. Las completas (piezas.bin) solo se bajan en computadoras y en calidad buena;
+// si no llegan, se juega con las ligeras.
 const indice = new Map(), listas = new Map();
-for (const b of [brazos, moto, calle, casco, duras, piernas, ropa, torso]) {
+function leer(b) {
   const largo = new DataView(b.buffer, b.byteOffset).getUint32(0, true), datos = b.slice(4 + largo).buffer;
   for (const [k, e] of Object.entries(JSON.parse(new TextDecoder().decode(b.subarray(4, 4 + largo))))) indice.set(k, { e, datos });
 }
+[brazos, moto, calle, casco, duras, piernas, ropa, torso].forEach(leer);
+if (!rapido) try {
+  const r = await fetch('piezas.bin', { signal: AbortSignal.timeout(15000) });
+  if (!r.ok) throw Error(r.status);
+  const todo = new Uint8Array(await r.arrayBuffer());
+  for (let i = 0; i < todo.length;) { const largo = new DataView(todo.buffer).getUint32(i, true); leer(todo.subarray(i + 4, i + 4 + largo)); i += 4 + largo; }
+} catch (e) { console.warn('Sin piezas completas:', e.message); }
+
 export function pieza(nombre) {
   if (listas.has(nombre)) return listas.get(nombre);
   const { e, datos } = indice.get(nombre), g = new THREE.BufferGeometry(), n = e.v;

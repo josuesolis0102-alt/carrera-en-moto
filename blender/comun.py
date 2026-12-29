@@ -134,8 +134,12 @@ def sombra_contacto(o, alcance, otros=(), rayos=72, fuerza=0.85):
 
 class Archivo:
     """JSON con el índice y detrás los números: posición de 16 bits, normal de 8, sombra de 8, uv y pesos si hay."""
-    def __init__(s): s.idx = {}; s.datos = bytearray()
+    def __init__(s, ligera=True): s.idx = {}; s.datos = bytearray(); s.ligera = Archivo(False) if ligera else None
     def guardar(s, nombre, o, alcance=0.05, uv=None, pesos=None, otros=(), filo=None):
+        s.una(nombre, o, alcance, uv, pesos, otros, filo)
+        if s.ligera:  # la misma pieza con menos triángulos, para celulares; las chicas quedan igual
+            c = o.copy(); c.data = o.data.copy(); bpy.context.scene.collection.objects.link(c); n = len(o.data.loop_triangles); (n > 600 and reducir(c, max(400, int(n * .3)))); s.ligera.una(nombre, c, alcance, uv, pesos, otros, filo); bpy.data.objects.remove(c)
+    def una(s, nombre, o, alcance=0.05, uv=None, pesos=None, otros=(), filo=None):
         m = o.data
         if filo is not None: activar(o); bpy.ops.object.shade_auto_smooth(angle=math.radians(filo)); aplicar_todo(o); m = o.data
         else: m.shade_smooth()
@@ -159,6 +163,7 @@ class Archivo:
         j = json.dumps(s.idx, separators=(',', ':')).encode()
         while len(j) % 4: j += b' '
         import os; os.makedirs(os.path.dirname(ruta), exist_ok=True); open(ruta, 'wb').write(struct.pack('<I', len(j)) + j + bytes(s.datos)); print('ESCRITO', ruta, 4 + len(j) + len(s.datos))
+        if s.ligera: s.ligera.escribir(ruta.replace('.bin', '-ligera.bin'))
 
 def aplicar_todo(o):
     activar(o)

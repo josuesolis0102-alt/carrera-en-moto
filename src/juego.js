@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { balizas, crearFlota, crearPatrulla, devolverCarro, dibujarFlota, letreroPolicia, pedirCarro } from './carros.js';
 import { crearParticulas, crearReflejos } from './efectos.js';
-import { lienzo } from './formas.js';
+import { lienzo, rapido, tactil } from './formas.js';
 import { crearGaraje } from './garaje.js';
 import { crearMoto, ponerTablero } from './motos.js';
 import { crearMundo, dobla } from './mundo.js';
@@ -21,12 +21,11 @@ try {
   $('cargando').textContent = 'Este navegador no puede mostrar gráficos 3D. Actualízalo o prueba con Chrome o Safari al día.';
   throw e;
 }
-const tactil = matchMedia('(pointer: coarse)').matches;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.62;
-renderer.shadowMap.enabled = true;
+renderer.debug.checkShaderErrors = false; // revisar cada material frena mucho el arranque
+renderer.shadowMap.enabled = !rapido; // en modo rápido quedan las sombras pintadas debajo de cada vehículo
 renderer.shadowMap.type = THREE.PCFShadowMap;
-const rapido = tactil && leer('calidad') !== 'buena'; // en celulares se elige; las computadoras usan todo
 const mundo = crearMundo(renderer, tactil, rapido), { escena, sol } = mundo;
 crearFlota(escena);
 const reflejos = crearReflejos(renderer, dobla, tactil);
@@ -36,7 +35,7 @@ const garaje = crearGaraje(renderer);
 const camara = new THREE.PerspectiveCamera(60, 1, 0.08, 5000);
 
 // ---------- Calidad: empieza alta y baja sola si el celular no alcanza ----------
-const maxima = Math.min(devicePixelRatio, rapido ? 1.5 : 2);
+const maxima = Math.min(devicePixelRatio, rapido ? 1.35 : 2);
 let nitidez = maxima, cuadros = 0, lento = 0, fpsAntes = 0, medirMas = true;
 function ajustar() {
   renderer.setPixelRatio(nitidez);
@@ -51,7 +50,7 @@ function medir(dt) {
   cuadros = lento = 0;
   if (fps > (conReflejos && nitidez <= 1 ? 32 : 42)) return; // los reflejos son lo último que se quita antes de perder nitidez
   // Si bajar la calidad no ayuda, el límite es del equipo (por ejemplo, ahorro de batería a 30 cuadros): mejor nítido.
-  if (fpsAntes && fps < fpsAntes * 1.08) { medirMas = false; nitidez = Math.max(nitidez, fps > 27 ? maxima : 0); sol.castShadow ||= fps > 27; conReflejos ||= !rapido && fps > 27; ajustar(); return; }
+  if (fpsAntes && fps < fpsAntes * 1.08) { medirMas = false; nitidez = Math.max(nitidez, fps > 27 ? (rapido ? 1 : maxima) : 0); sol.castShadow ||= !rapido && fps > 27; conReflejos ||= !rapido && fps > 27; ajustar(); return; }
   fpsAntes = fps;
   if (nitidez > 1) { nitidez = Math.max(1, nitidez * 0.78); ajustar(); } else if (conReflejos) conReflejos = false; else if (nitidez > 0.8) { nitidez = Math.max(0.75, nitidez * 0.78); ajustar(); } else sol.castShadow = false;
 }
@@ -171,21 +170,28 @@ function dibujarPolicia(dt, ahora) {
   sonido.sirena(pol.unidades.length && modo !== 'menu' ? Math.max(0.15, 1 - pol.distancia / 110) : 0);
 }
 // Retrovisor: se dibuja lo de atrás en una textura y se muestra al revés, como un espejo
-const espejo = new THREE.WebGLRenderTarget(512, 160), camAtras = new THREE.PerspectiveCamera(34, 512 / 160, 0.3, 900), plano = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1), escEspejo = new THREE.Scene();
+// En modo rápido se dibuja en una esquina de la pantalla, antes que el cuadro, y se copia: así usa los materiales ya preparados
+const copia = rapido && new THREE.FramebufferTexture(240, 75), espejo = new THREE.WebGLRenderTarget(512, 160), camAtras = new THREE.PerspectiveCamera(34, 512 / 160, 0.3, 900), plano = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1), escEspejo = new THREE.Scene();
 const marco = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#0b0d0f', toneMapped: false, depthTest: false }));
-const vidrio = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: espejo.texture, depthTest: false }));
+const vidrio = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), rapido ? new THREE.ShaderMaterial({ uniforms: { t: { value: copia } }, depthTest: false, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec2 v; uniform sampler2D t; void main(){ gl_FragColor = vec4(texture2D(t, v).rgb, 1.0); }' }) : new THREE.MeshBasicMaterial({ map: espejo.texture, depthTest: false }));
 vidrio.geometry.attributes.uv.array.set([1, 1, 0, 1, 1, 0, 0, 0]);
 marco.material.userData.recto = vidrio.material.userData.recto = true;
 vidrio.renderOrder = 1; escEspejo.add(marco, vidrio);
-function dibujarEspejo() {
+let turnoEspejo = 0; // en modo rápido, la imagen del retrovisor cambia cada tres cuadros
+function mirarAtras() {
   const S = Math.sin(yo.rumbo), C = Math.cos(yo.rumbo);
   camAtras.position.set(yo.x - S * 1.3, 1.7, C * 1.3); camAtras.lookAt(yo.x - S * 30, 1.1, C * 30);
   mundo.verTodo(true);
   const sombra = renderer.shadowMap.autoUpdate;
   renderer.shadowMap.autoUpdate = false;
-  renderer.setRenderTarget(espejo); renderer.render(escena, camAtras); renderer.setRenderTarget(null);
+  if (rapido) {
+    renderer.setViewport(0, 0, 240 / nitidez, 75 / nitidez); renderer.render(escena, camAtras);
+    renderer.copyFramebufferToTexture(copia); renderer.setViewport(0, 0, innerWidth, innerHeight);
+  } else { renderer.setRenderTarget(espejo); renderer.render(escena, camAtras); renderer.setRenderTarget(null); }
   renderer.shadowMap.autoUpdate = sombra;
   mundo.verTodo(false);
+}
+function dibujarEspejo() {
   const w = Math.min(innerWidth * 0.62, 380), h = w * 0.3125, x = innerWidth / 2, y = innerHeight - 66 - h / 2;
   plano.right = innerWidth; plano.top = innerHeight; plano.updateProjectionMatrix();
   marco.position.set(x, y, 0); marco.scale.set(w + 8, h + 8, 1); vidrio.position.set(x, y, 0); vidrio.scale.set(w, h, 1);
@@ -602,14 +608,34 @@ function cuadro(ahora) {
   renderer.toneMappingExposure = modo === 'menu' ? 1 : 0.78;
   particulas?.mover(dt, { s: yo.s, x: yo.x, v: caida ? 0 : yo.v, rumbo: yo.rumbo, freno: modo === 'corriendo' && mando().freno, activa: modo !== 'menu', altura: renderer.domElement.height, luz: mundo.claridad() });
   mundo.iluminar(modo === 'menu' ? 0 : dt, yo.x, (si) => { miMoto.raiz.visible = !si && verMoto; });
+  const conEspejo = pol.unidades.length && !$('hud').hidden;
+  if (calentar) { calentar(); calentar = null; }
+  if (conEspejo && (!rapido || turnoEspejo++ % 3 === 0)) mirarAtras();
   if (conReflejos && reflejos.sirve) reflejos.dibujar(lugar, camara, { s: yo.s, garaje: modo === 'menu', fuerza: modo === 'menu' ? 0.7 : 1 });
   else renderer.render(lugar, camara);
-  if (pol.unidades.length && !$('hud').hidden) dibujarEspejo();
+  if (conEspejo) dibujarEspejo();
   requestAnimationFrame(cuadro);
 }
 
 // ---------- Arranque ----------
-navigator.serviceWorker?.register('sw.js').catch(() => {}); // sin esto solo se pierde el modo sin internet
+// Con el menú ya a la vista se preparan la pista y la policía, y se dibuja todo una vez (tapado por el garaje) para que la carrera no dé tirones
+let calentar = null;
+async function preparar() {
+  crearPatrullas();
+  await renderer.compileAsync(escena, camara);
+  calentar = () => {
+    const todos = MODELOS.map((_, modelo) => pedirCarro({ modelo, color: 0 })), vista = new THREE.PerspectiveCamera(60, 1, 0.1, 3000), antes = patrullas.map((p) => p.raiz.visible);
+    todos.forEach((g, i) => { g.position.set(0, 0, -20 - i * 12); });
+    dibujarFlota();
+    patrullas.forEach((p) => { p.raiz.visible = true; p.luces.parpadear(0); });
+    vista.position.set(0, 3, 12); renderer.render(escena, vista);
+    patrullas.forEach((p, i) => { p.raiz.visible = antes[i]; });
+    todos.forEach(devolverCarro); dibujarFlota();
+  };
+}
+
+navigator.serviceWorker?.register('sw.js').catch(() => {});
+if (!rapido) navigator.serviceWorker?.ready.then(() => caches.open('moto-v1')).then(async (c) => { if (!(await c.match('piezas.bin'))) await c.add('piezas.bin'); }).catch(() => {}); // sin esto solo se pierde el modo sin internet
 setTimeout(() => {
   ajustar();
   ponerMoto();
@@ -617,20 +643,12 @@ setTimeout(() => {
   ponerSonido(leer('sonido') !== '0');
   ponerTablero(0, 'N', 0);
   if (!hayOnline) { $('linea').disabled = true; $('linea').textContent = 'En línea no disponible'; }
-  // Se dibujan todos los carros una vez para que la carrera no dé tirones al aparecer cada uno
-  const todos = MODELOS.map((_, modelo) => pedirCarro({ modelo, color: 0 }));
-  todos.forEach((g, i) => { g.position.set(0, 0, -20 - i * 12); });
-  dibujarFlota();
-  crearPatrullas();
-  patrullas.forEach((p, i) => { p.raiz.visible = true; p.raiz.position.set(i * 3 - 3, 0, -8); p.luces.parpadear(0); });
-  camara.position.set(0, 3, 6);
-  renderer.render(escena, camara);
-  todos.forEach(devolverCarro);
   irAlMenu();
   const invitacion = limpiarCodigo(new URLSearchParams(location.search).get('sala'));
   if (invitacion.length === 5 && hayOnline) { $('codigo').value = invitacion; mostrar('conectar'); }
   $('cargando').hidden = true;
   requestAnimationFrame(cuadro);
+  setTimeout(preparar, 60);
 }, 30);
 
 // Para pruebas desde la consola

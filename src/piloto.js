@@ -1,7 +1,8 @@
 // Piloto con cara, ropa a elección y movimiento propio. Brazos y piernas buscan solos el manubrio y las estriberas,
 // así el cuerpo puede moverse libre: se inclina, respira, mira la curva, apoya el pie y saluda.
 import * as THREE from 'three';
-import { Armador, bola, caja, cuerpo, lienzo, mat } from './formas.js';
+import { Armador, bola, caja, cuerpo, lienzo, mat, rapido } from './formas.js';
+import { compactar } from './ligero.js';
 import { doblable, malla } from './modelos.js';
 import { HUESOS, P } from './muneco.js';
 import { COLORES, PELO, PIEL } from './reglas.js';
@@ -31,18 +32,18 @@ function texturaTela() {
   telas.wrapS = telas.wrapT = THREE.RepeatWrapping;
   return telas;
 }
-const tela = (color, cuero, extra) => mat(color, cuero ? 0.4 : 0.92, cuero ? 0.04 : 0, { bumpMap: cuero ? cueroLiso() : texturaTela(), bumpScale: cuero ? 1.4 : 1.1, ...SOMBRA, ...extra });
+const tela = (color, cuero, extra) => mat(color, cuero ? 0.4 : 0.92, cuero ? 0.04 : 0, { bumpMap: rapido ? null : cuero ? cueroLiso() : texturaTela(), bumpScale: cuero ? 1.4 : 1.1, ...SOMBRA, ...extra });
 let hilos;
 function texturaHilos() { // la misma tela, repetida: tramado fino para la ropa de calle
   if (!hilos) { hilos = texturaTela().clone(); hilos.repeat.set(3, 2); }
   return hilos;
 }
-const telaDe = (parte, diseno, c1, c2, numero) => mat('#ffffff', 0.88, 0, { map: tejido(parte, diseno, ESCALA, c1, c2, numero), bumpMap: texturaHilos(), bumpScale: 0.9, ...SOMBRA });
+const telaDe = (parte, diseno, c1, c2, numero) => mat('#ffffff', 0.88, 0, { map: tejido(parte, diseno, ESCALA, c1, c2, numero), bumpMap: rapido ? null : texturaHilos(), bumpScale: 0.9, ...SOMBRA });
 // Cada prenda de arriba: dibujo, si es de manga corta, y lo que lleva en el cuello
 const ARRIBA = [null, { d: 'buzo', capucha: 1 }, { d: 'camiseta', corta: 1 }, { d: 'cortavientos', capucha: 1 }, { d: 'reflectiva', alto: 1 }, { d: 'futbol', corta: 1 }, { d: 'grafiti', capucha: 1 }, { d: 'universitaria', alto: 1 }, { d: 'jersey', suelta: 1 }];
 const ABAJO = [null, null, { d: 'bermuda', corto: 1, bolsillos: 1 }, { d: 'deportivo' }, { d: 'cargo', bolsillos: 1 }, { d: 'estampada', corto: 1 }];
 const imagen = (ancho, alto, dibujo) => { const t = new THREE.CanvasTexture(lienzo(ancho, alto, dibujo)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.userData.propia = true; return t; };
-const trajeDe = (parte, diseno, c1, c2, numero) => mat('#ffffff', diseno === 'jean' ? 0.9 : 0.4, diseno === 'jean' ? 0 : 0.04, { map: colores(parte, diseno, ESCALA, c1, c2, numero), bumpMap: relieve(parte, diseno, ESCALA), bumpScale: diseno === 'jean' ? 0.8 : 1.4, ...SOMBRA });
+const trajeDe = (parte, diseno, c1, c2, numero) => mat('#ffffff', diseno === 'jean' ? 0.9 : 0.4, diseno === 'jean' ? 0 : 0.04, { map: colores(parte, diseno, ESCALA, c1, c2, numero), bumpMap: rapido ? null : relieve(parte, diseno, ESCALA), bumpScale: diseno === 'jean' ? 0.8 : 1.4, ...SOMBRA });
 
 function dibujoCasco(diseno, c1, c2) {
   return imagen(1024, 512, (c) => {
@@ -63,7 +64,7 @@ function dibujoCasco(diseno, c1, c2) {
 }
 function crearCabeza(cfg, piel) {
   const g = new THREE.Group(), a = new Armador(), cara = new THREE.Group(), pelo = mat(PELO[cfg.peloColor], 0.7);
-  const material = new THREE.MeshPhysicalMaterial({ map: dibujoCasco(cfg.diseno, COLORES[cfg.casco], COLORES[cfg.casco2]), roughness: 0.26, clearcoat: 1, clearcoatRoughness: 0.04, ...SOMBRA });
+  const material = new THREE[rapido ? 'MeshStandardMaterial' : 'MeshPhysicalMaterial']({ map: dibujoCasco(cfg.diseno, COLORES[cfg.casco], COLORES[cfg.casco2]), roughness: rapido ? 0.16 : 0.26, ...(rapido ? {} : { clearcoat: 1, clearcoatRoughness: 0.04 }), ...SOMBRA });
   g.add(malla('casco', material), malla('gomaVisor', negro), malla('tomas', negro), malla('boca', negro), malla('acolchado', negro), malla('pivotes', negro), malla('aleron', negro));
   // Cara
   a.poner(piel, bola(0.12, 28).scale(0.86, 1.06, 0.98), [0, 0, -0.012]);
@@ -171,6 +172,10 @@ export function crearPiloto(cfg, estilo) {
     return o;
   });
 
+  if (rapido) {
+    compactar(torso, [cabeza]); compactar(cabeza, [cara, cola]);
+    for (const o of lados) { compactar(o.ante, [o.suelta]); for (const h of [o.suelta, o.brazo, o.muslo, o.canilla, o.mano, o.pie]) compactar(h); }
+  }
   raiz.position.set(...CADERA);
   const s = { t: Math.random() * 10, incl: 0, agacha: 0, pie: 1, parpadeo: 2, mira: 0, saludo: 0 }, a = V(), b = V(), c = V(), codo = V(), punta = V(), hacia = V(), resto = V(...CADERA);
   const suave = (k, meta, f) => { s[k] += (meta - s[k]) * Math.min(1, f); };

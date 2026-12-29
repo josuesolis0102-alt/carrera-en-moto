@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { Armador, bola, caja, cilindro, cuerpo, lienzo, luz, mat, pintura, sombraPiso } from './formas.js';
+import { Armador, bola, caja, cilindro, cuerpo, lienzo, luz, mat, pintura, sombraPiso, rapido } from './formas.js';
+import { compactar } from './ligero.js';
 import { MODELOS } from './reglas.js';
 
 const goma = mat('#0d0d0e', 0.9), aro = mat('#a9afb4', 0.3, 0.9), negro = mat('#131416', 0.6), vidrio = mat('#0b1217', 0.06, 0.6);
@@ -121,7 +122,7 @@ let flota;
 // Una sola copia de cada pieza para todos los carros del mismo modelo; el color va aparte en cada uno.
 export function crearFlota(escena) {
   flota = MODELOS.map((m) => {
-    const g = crear[m.tipo](blanco), sombra = sombraPiso(m.ancho * 1.45, m.largo * 1.22);
+    const g = rapido ? compactar(crear[m.tipo](blanco), [], [blanco]) : crear[m.tipo](blanco), sombra = sombraPiso(m.ancho * 1.45, m.largo * 1.22);
     sombra.updateMatrix(); sombra.geometry.applyMatrix4(sombra.matrix);
     return [...g.children, sombra].map((p) => {
       const q = new THREE.InstancedMesh(p.geometry, p.material, TOPE);

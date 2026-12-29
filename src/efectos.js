@@ -1,5 +1,6 @@
 // Nubes volumétricas, luz global con una sonda que viaja con la moto, y reflejos en pantalla sobre el piso.
 import * as THREE from 'three';
+import { rapido } from './formas.js';
 import { azar } from './reglas.js';
 
 const camPlana = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -18,7 +19,7 @@ function pintar(renderer, malla, destino, limpiar = false) {
 // ---------- Nubes ----------
 // Ruido en 3D que se repite sin costura. R: bultos grandes, G: bultos chicos, B: manchas suaves
 function ruido3D() {
-  const N = 48, r = azar(29), datos = new Uint8Array(N ** 3 * 4), mod = (a, n) => ((a % n) + n) % n;
+  const N = rapido ? 32 : 48, r = azar(29), datos = new Uint8Array(N ** 3 * 4), mod = (a, n) => ((a % n) + n) % n;
   const bultos = (c) => {
     const p = Array.from({ length: c ** 3 * 3 }, r), sale = new Float32Array(N ** 3);
     for (let z = 0, i = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++, i++) {
@@ -116,7 +117,7 @@ export function crearNubes(renderer, sol, celular) {
       }` }));
   domo.frustumCulled = false; domo.renderOrder = -5;
   const cambiar = (t) => { [vieja, actual, haciendo] = [actual, haciendo, vieja]; v.uA.value = vieja.texture; v.uB.value = actual.texture; u.uT.value = t; x = 0; };
-  for (const t of [0, 3]) { u.uT.value = t; franja(0, W); cambiar(t + 3); }
+  for (const t of rapido ? [3] : [0, 3]) { u.uT.value = t; franja(0, W); cambiar(t + 3); }
   return {
     domo,
     avanzar(ahora) { // al terminar una lámina empieza la siguiente; entre una y otra se funden

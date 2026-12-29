@@ -51,7 +51,8 @@ Cada cambio en `main` se publica solo en GitHub Pages (`.github/workflows/public
 | `src/online.js` | Salas en vivo |
 | `src/piloto.js` | El piloto: cara, ropa a elección y movimiento |
 | `src/trajes.js` | Dibujos de la ropa, zapatillas y cascos |
-| `src/modelos.js` | Lee las piezas hechas en Blender |
+| `src/modelos.js` | Lee las piezas hechas en Blender. Las ligeras van dentro de la página; las completas (`piezas.bin`) se bajan en computadoras y en calidad buena |
+| `src/ligero.js` | Modo rápido de los celulares: une piezas y usa materiales más simples |
 | `blender/` | Guiones que modelan el piloto y la moto; el resultado queda en `blender/partes/`. Ejemplo: `blender --background --factory-startup --python blender/piloto.py -- calle` |
 | `src/muneco.js` | Física del cuerpo del piloto al caerse |
 | `src/garaje.js` | El garaje del menú |

@@ -1,6 +1,6 @@
 // Garaje del menú: hormigón, luces de tubo, herramientas y llantas. La moto queda en el centro.
 import * as THREE from 'three';
-import { Armador, bola, caja, cilindro, lienzo, luz, mat, palo } from './formas.js';
+import { Armador, bola, caja, cilindro, lienzo, luz, mat, palo, rapido } from './formas.js';
 import { azar } from './reglas.js';
 
 const LADO = 9, ALTO = 4.6;
@@ -110,7 +110,7 @@ export function crearGaraje(renderer) {
 
   const foco = new THREE.SpotLight('#fff6ea', 70, 14, 0.95, 0.9, 2);
   foco.position.set(1.7, 4.1, -1.9); foco.target.position.set(-0.2, 0.2, -0.3);
-  foco.castShadow = true; foco.shadow.mapSize.setScalar(2048); foco.shadow.camera.near = 1; foco.shadow.bias = -0.0035; foco.shadow.normalBias = 0.05; foco.shadow.radius = 4;
+  foco.castShadow = !rapido; foco.shadow.mapSize.setScalar(2048); foco.shadow.camera.near = 1; foco.shadow.bias = -0.0035; foco.shadow.normalBias = 0.05; foco.shadow.radius = 4;
   const fria = new THREE.PointLight('#cfe2ff', 16, 9, 2); fria.position.set(-3.4, 2.5, -2.4);
   const fria2 = new THREE.PointLight('#cfe2ff', 16, 9, 2); fria2.position.set(-3.4, 2.5, 2.6);
   const relleno = new THREE.PointLight('#fff2e2', 9, 7, 2); relleno.position.set(3.2, 1.5, -1.6); // para que se lea el motor

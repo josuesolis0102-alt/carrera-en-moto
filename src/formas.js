@@ -2,8 +2,14 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
+// En celulares se elige la calidad en el menú; las computadoras usan todo
+export const tactil = matchMedia('(pointer: coarse)').matches;
+export const rapido = tactil && (() => { try { return localStorage.getItem('moto:calidad') !== 'buena'; } catch { return true; } })();
+const lados = (n) => (rapido && n > 8 ? Math.max(8, Math.round(n * 0.5)) : n); // menos caras donde no se nota
+
 // Cuerpo suave a partir de cortes a lo largo de z: {z, b: abajo, t: arriba, w: medio ancho, e: qué tan cuadrado, k: cuánto se angosta arriba}
-export function cuerpo(cortes, lados = 28) {
+export function cuerpo(cortes, cuantos = 28) {
+  const lados = rapido ? Math.max(8, Math.round(cuantos * 0.07) * 8) : cuantos; // múltiplo de 8: así conserva las esquinas
   const pos = [], idx = [], uv = [], n = lados + 1, z0 = cortes[0].z, largo = cortes.at(-1).z - z0;
   const anillo = ({ z, b, t, w, e = 2.5, k = 0 }) => {
     for (let i = 0; i < n; i++) {
@@ -41,13 +47,14 @@ export function cuerpo(cortes, lados = 28) {
 }
 
 export const caja = (x, y, z) => new THREE.BoxGeometry(x, y, z);
-export const cilindro = (r, h, n = 20, r2 = r) => new THREE.CylinderGeometry(r, r2, h, n);
-export const bola = (r, n = 20) => new THREE.SphereGeometry(r, n, n);
+export const cilindro = (r, h, n = 20, r2 = r) => new THREE.CylinderGeometry(r, r2, h, lados(n));
+export const toro = (r, t, n, m, arco) => new THREE.TorusGeometry(r, t, rapido ? Math.max(5, Math.round(n * 0.5)) : n, rapido ? Math.round(m * 0.65) : m, arco);
+export const bola = (r, n = 20) => new THREE.SphereGeometry(r, lados(n), lados(n));
 export const tubo = (puntos, r, n = 10) => new THREE.TubeGeometry(
-  new THREE.CatmullRomCurve3(puntos.map((p) => new THREE.Vector3(...p))), puntos.length * 6, r, n);
+  new THREE.CatmullRomCurve3(puntos.map((p) => new THREE.Vector3(...p))), puntos.length * (rapido ? 3 : 6), r, rapido ? 6 : n);
 export function palo(a, b, r, r2 = r) {
   const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A);
-  const g = new THREE.CylinderGeometry(r2, r, d.length(), 14);
+  const g = new THREE.CylinderGeometry(r2, r, d.length(), lados(14));
   g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
   return g.translate(...A.add(B).multiplyScalar(0.5).toArray());
 }
@@ -59,7 +66,7 @@ export class Armador {
     geo.applyMatrix4(new THREE.Matrix4().compose(
       new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1)));
     if (!this.piezas.has(material)) this.piezas.set(material, []);
-    this.piezas.get(material).push(geo.index ? geo.toNonIndexed() : geo);
+    this.piezas.get(material).push(geo.index ? geo : geo.setIndex(Array.from({ length: geo.attributes.position.count }, (_, i) => i)));
     return this;
   }
   armar() {
@@ -77,7 +84,7 @@ export class Armador {
 
 export const mat = (color, roughness = 0.5, metalness = 0, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
 export const luz = (color, fuerza) => mat(color, 0.4, 0, { emissive: color, emissiveIntensity: fuerza });
-export const pintura = (color) => new THREE.MeshPhysicalMaterial({ color, roughness: 0.38, metalness: 0.35, clearcoat: 1, clearcoatRoughness: 0.06 });
+export const pintura = (color) => rapido ? mat(color, 0.26, 0.35) : new THREE.MeshPhysicalMaterial({ color, roughness: 0.38, metalness: 0.35, clearcoat: 1, clearcoatRoughness: 0.06 });
 
 export function lienzo(ancho, alto, dibujar) {
   const c = document.createElement('canvas');
